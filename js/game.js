@@ -164,6 +164,10 @@ class GlacierScene {
     this.dragOffset = { x: 0, y: 0 };
     this.dragOrigin = { x: 0, y: 0 };
     this.dragValid = true;
+
+    // Auto-generated glowing ice bridges connecting opposite polarity blocks
+    this.bridges = [];
+    this.maxBridgeDist = 380;
   }
 
   init(engine) {
@@ -270,9 +274,52 @@ class GlacierScene {
   update(dt, engine) {
     this.updateAmbient(dt, engine);
     this._updateBlockInteraction(engine);
+    this._updateBridges();
     this._updateReflectors(dt, engine);
     this._updateReceiver(dt, engine);
     this._updatePlayer(dt, engine);
+  }
+
+  _updateBridges() {
+    const bridges = [];
+    const blocks = this.polarityBlocks;
+
+    for (let i = 0; i < blocks.length; i++) {
+      for (let j = i + 1; j < blocks.length; j++) {
+        const a = blocks[i];
+        const b = blocks[j];
+        if (a.polarity === b.polarity) continue;
+
+        const ax = a.x + a.w * 0.5;
+        const ay = a.y + a.h * 0.5;
+        const bx = b.x + b.w * 0.5;
+        const by = b.y + b.h * 0.5;
+        const dist = Math.hypot(bx - ax, by - ay);
+
+        if (dist <= this.maxBridgeDist) {
+          // Order left-to-right for easy walkable surface math
+          if (ax <= bx) {
+            bridges.push({
+              x1: ax,
+              y1: ay - 6,
+              x2: bx,
+              y2: by - 6,
+              fromPos: a.polarity === "+",
+            });
+          } else {
+            bridges.push({
+              x1: bx,
+              y1: by - 6,
+              x2: ax,
+              y2: ay - 6,
+              fromPos: b.polarity === "+",
+            });
+          }
+        }
+      }
+    }
+
+    this.bridges = bridges;
   }
 
   _updateBlockInteraction(engine) {
@@ -573,6 +620,28 @@ class GlacierScene {
           break;
         }
       }
+
+      // Also check walkable ice bridges generated between opposite polarity blocks
+      if (!p.grounded) {
+        for (const br of this.bridges) {
+          const spanX = br.x2 - br.x1;
+          if (spanX < 10) continue;
+          if (p.x >= br.x1 && p.x <= br.x2) {
+            const t = (p.x - br.x1) / spanX;
+            const bridgeY = br.y1 + (br.y2 - br.y1) * t;
+            if (prevBottom <= bridgeY + 12 && nextBottom >= bridgeY) {
+              p.y = bridgeY - p.radius;
+              p.vy = 0;
+              p.grounded = true;
+              if (!wasGrounded) {
+                p.scaleX = 1.22;
+                p.scaleY = 0.8;
+              }
+              break;
+            }
+          }
+        }
+      }
     }
 
     if (p.y < p.radius) {
@@ -604,6 +673,7 @@ class GlacierScene {
     this._renderCrevasses(ctx, h);
     this._renderFloorShelves(ctx, h);
     this._renderPlatforms(ctx);
+    this._renderIceBridges(ctx);
     this._renderPolarityBlocks(ctx);
 
     this._renderSunlightAndReflectors(ctx);
@@ -826,6 +896,59 @@ class GlacierScene {
       ctx.moveTo(p.x + 14, p.y + 18);
       ctx.lineTo(p.x + p.w - 18, p.y + 18);
       ctx.stroke();
+    }
+  }
+
+  _renderIceBridges(ctx) {
+    for (const br of this.bridges) {
+      ctx.save();
+      ctx.lineCap = "round";
+
+      // Soft outer crystalline glow
+      ctx.strokeStyle = "rgba(92, 232, 255, 0.25)";
+      ctx.lineWidth = 24;
+      ctx.beginPath();
+      ctx.moveTo(br.x1, br.y1 + 6);
+      ctx.lineTo(br.x2, br.y2 + 6);
+      ctx.stroke();
+
+      // Solid translucent ice deck
+      const grad = ctx.createLinearGradient(br.x1, br.y1, br.x2, br.y2);
+      if (br.fromPos) {
+        grad.addColorStop(0, "rgba(255, 168, 112, 0.85)");
+        grad.addColorStop(0.5, "rgba(148, 240, 255, 0.92)");
+        grad.addColorStop(1, "rgba(86, 186, 255, 0.85)");
+      } else {
+        grad.addColorStop(0, "rgba(86, 186, 255, 0.85)");
+        grad.addColorStop(0.5, "rgba(148, 240, 255, 0.92)");
+        grad.addColorStop(1, "rgba(255, 168, 112, 0.85)");
+      }
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(br.x1, br.y1 + 5);
+      ctx.lineTo(br.x2, br.y2 + 5);
+      ctx.stroke();
+
+      // Crisp bright top walking edge
+      ctx.strokeStyle = "rgba(235, 253, 255, 0.95)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(br.x1, br.y1);
+      ctx.lineTo(br.x2, br.y2);
+      ctx.stroke();
+
+      // Animated energy pulse traveling along the bridge
+      const flow = (this.time * 0.6) % 1;
+      const t = br.fromPos ? flow : 1 - flow;
+      const px = br.x1 + (br.x2 - br.x1) * t;
+      const py = br.y1 + (br.y2 - br.y1) * t;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+      ctx.beginPath();
+      ctx.arc(px, py + 2, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
     }
   }
 
