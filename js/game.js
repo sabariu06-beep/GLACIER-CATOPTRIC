@@ -151,6 +151,14 @@ class GlacierScene {
       { x: 345, w: 150, y: 630 },
       { x: 810, w: 155, y: 632 },
     ];
+
+    // Polarity blocks: positive ('+') and negative ('-')
+    this.polarityBlocks = [
+      { x: 255, y: 582, w: 48, h: 48, polarity: "+" },
+      { x: 525, y: 594, w: 48, h: 48, polarity: "-" },
+      { x: 920, y: 337, w: 48, h: 48, polarity: "+" },
+      { x: 1030, y: 578, w: 48, h: 48, polarity: "-" },
+    ];
   }
 
   init(engine) {
@@ -476,7 +484,7 @@ class GlacierScene {
   }
 
   _getSolidSurfaces() {
-    return [...this.platforms, ...this.floorShelves];
+    return [...this.platforms, ...this.floorShelves, ...this.polarityBlocks];
   }
 
   render(ctx, engine) {
@@ -491,6 +499,7 @@ class GlacierScene {
     this._renderCrevasses(ctx, h);
     this._renderFloorShelves(ctx, h);
     this._renderPlatforms(ctx);
+    this._renderPolarityBlocks(ctx);
 
     this._renderSunlightAndReflectors(ctx);
     this._renderSolarReceiver(ctx);
@@ -712,6 +721,72 @@ class GlacierScene {
       ctx.moveTo(p.x + 14, p.y + 18);
       ctx.lineTo(p.x + p.w - 18, p.y + 18);
       ctx.stroke();
+    }
+  }
+
+  _renderPolarityBlocks(ctx) {
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 3.2);
+
+    for (const b of this.polarityBlocks) {
+      const isPos = b.polarity === "+";
+      const cx = b.x + b.w * 0.5;
+      const cy = b.y + b.h * 0.5;
+
+      // Color palette by polarity
+      const primary = isPos ? "#ff884d" : "#3fa9ff";
+      const bright = isPos ? "#ffd29d" : "#9be8ff";
+      const dark = isPos ? "#8f2f16" : "#124278";
+      const glowColor = isPos
+        ? `rgba(255, 136, 77, ${0.22 + pulse * 0.14})`
+        : `rgba(63, 169, 255, ${0.22 + pulse * 0.14})`;
+
+      ctx.save();
+
+      // Soft outer polarity aura
+      const aura = ctx.createRadialGradient(cx, cy, 8, cx, cy, b.w * 0.95);
+      aura.addColorStop(0, glowColor);
+      aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(cx, cy, b.w * 0.95, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Block body gradient
+      const body = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+      body.addColorStop(0, primary);
+      body.addColorStop(1, dark);
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 8);
+      ctx.fill();
+
+      // Glowing border
+      ctx.strokeStyle = bright;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Subtle inner top gloss
+      ctx.fillStyle = "rgba(255, 255, 255, 0.2)";
+      ctx.beginPath();
+      ctx.roundRect(b.x + 5, b.y + 4, b.w - 10, 9, 4);
+      ctx.fill();
+
+      // Polarity symbol (+ or −)
+      ctx.strokeStyle = "#fff9f0";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      const arm = b.w * 0.22;
+
+      ctx.beginPath();
+      ctx.moveTo(cx - arm, cy);
+      ctx.lineTo(cx + arm, cy);
+      if (isPos) {
+        ctx.moveTo(cx, cy - arm);
+        ctx.lineTo(cx, cy + arm);
+      }
+      ctx.stroke();
+
+      ctx.restore();
     }
   }
 
