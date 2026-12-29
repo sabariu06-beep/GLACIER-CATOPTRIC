@@ -212,7 +212,7 @@ class GlacierScene {
   }
 
   loadLevel(levelNum, engine) {
-    this.level = levelNum === 2 ? 2 : 1;
+    this.level = levelNum === 3 ? 3 : levelNum === 2 ? 2 : 1;
     this.selectedReflector = 0;
     this.selectedBlock = -1;
     this.draggingBlock = -1;
@@ -235,8 +235,8 @@ class GlacierScene {
         { x: 920, y: 337, w: 48, h: 48, polarity: "+" },
         { x: 1185, y: 574, w: 48, h: 48, polarity: "-" },
       ];
-    } else {
-      // Level 2: Combined reflectors, crevasse polarity bridges, and dual receivers
+    } else if (this.level === 2) {
+      // Level 2: Split-lane puzzle with skyway & crevasse polarity bridges
       this.spawn = { x: 95, y: 560 };
       this.receivers[0].x = 395;
       this.receivers[0].y = 320;
@@ -251,6 +251,23 @@ class GlacierScene {
         { x: 615, y: 588, w: 48, h: 48, polarity: "-" },
         { x: 705, y: 588, w: 48, h: 48, polarity: "+" },
         { x: 1215, y: 574, w: 48, h: 48, polarity: "-" },
+      ];
+    } else {
+      // Level 3: Advanced multi-objective citadel combining all mechanics
+      this.spawn = { x: 70, y: 560 };
+      this.receivers[0].x = 760;
+      this.receivers[0].y = 228;
+      this.receivers[1].x = 1170;
+      this.receivers[1].y = 540;
+      this.reflectors[0].angle = -Math.PI * 0.82;
+      this.reflectors[1].angle = -Math.PI * 0.25;
+      this.reflectors[2].angle = -Math.PI * 0.85;
+      this.reflectors[3].angle = -Math.PI * 0.22;
+      this.polarityBlocks = [
+        { x: 24, y: 582, w: 48, h: 48, polarity: "+" },
+        { x: 565, y: 588, w: 48, h: 48, polarity: "-" },
+        { x: 710, y: 588, w: 48, h: 48, polarity: "+" },
+        { x: 1220, y: 574, w: 48, h: 48, polarity: "-" },
       ];
     }
 
@@ -531,7 +548,7 @@ class GlacierScene {
       } else {
         this.completeDelay -= dt;
         if (this.completeDelay <= 0) {
-          engine.setState(this.level >= 2 ? "victory" : "levelComplete");
+          engine.setState(this.level >= 3 ? "victory" : "levelComplete");
         }
       }
     }
@@ -819,7 +836,7 @@ class GlacierScene {
   }
 
   _getActivePlatforms() {
-    return this.level === 2
+    return this.level >= 2
       ? [...this.platforms, ...this.level2ExtraPlatforms]
       : this.platforms;
   }
@@ -847,6 +864,7 @@ class GlacierScene {
     this._renderSolarReceiver(ctx);
     this._renderPlayer(ctx, engine);
     this._renderSnow(ctx);
+    this._renderObjectives(ctx);
   }
 
   _renderSky(ctx, w, h) {
@@ -1561,6 +1579,42 @@ class GlacierScene {
       );
       ctx.restore();
     }
+  }
+
+  _renderObjectives(ctx) {
+    const recA = this.receivers[0];
+    const recB = this.receivers[1];
+    ctx.save();
+    ctx.fillStyle = "rgba(6, 22, 36, 0.72)";
+    ctx.strokeStyle = "rgba(120, 220, 255, 0.28)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(16, 622, 220, 82, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#9be8ff";
+    ctx.fillText(`LEVEL ${this.level} OBJECTIVES`, 28, 642);
+
+    ctx.fillStyle = recA.activated ? "#b6ffcf" : "#eafaff";
+    ctx.fillText(
+      `[${recA.activated ? "✓" : " "}] Solar A: ${Math.round(recA.charge * 100)}%`,
+      28,
+      662
+    );
+
+    ctx.fillStyle = recB.activated ? "#b6ffcf" : "#eafaff";
+    ctx.fillText(
+      `[${recB.activated ? "✓" : " "}] Solar B: ${Math.round(recB.charge * 100)}%`,
+      28,
+      680
+    );
+
+    ctx.fillStyle = this.bridges.length > 0 ? "#ffe596" : "#9bc4da";
+    ctx.fillText(`Ice Bridges: ${this.bridges.length}`, 28, 698);
+    ctx.restore();
   }
 
   _renderSnow(ctx) {
