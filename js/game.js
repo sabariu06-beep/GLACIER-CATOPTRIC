@@ -166,6 +166,12 @@ class GlacierScene {
       { x: 615, y: 555, w: 195, h: 28, depth: 42 },
     ];
 
+    // Extra split-lane skyway platforms used in Level 2
+    this.level2ExtraPlatforms = [
+      { x: 255, y: 315, w: 185, h: 26, depth: 36 },
+      { x: 660, y: 270, w: 200, h: 26, depth: 36 },
+    ];
+
     this.floorShelves = [
       { x: 0, w: 260, y: 630 },
       { x: 550, w: 220, y: 636 },
@@ -595,7 +601,7 @@ class GlacierScene {
     }
 
     // 2. Check elevated ice platforms
-    for (const p of this.platforms) {
+    for (const p of this._getActivePlatforms()) {
       const t = this._rayAABBHit(ox, oy, dx, dy, p.x, p.y, p.w, p.h);
       if (t !== null && t > 2 && t < bestT) {
         bestT = t;
@@ -812,8 +818,14 @@ class GlacierScene {
     p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 12);
   }
 
+  _getActivePlatforms() {
+    return this.level === 2
+      ? [...this.platforms, ...this.level2ExtraPlatforms]
+      : this.platforms;
+  }
+
   _getSolidSurfaces() {
-    return [...this.platforms, ...this.floorShelves, ...this.polarityBlocks];
+    return [...this._getActivePlatforms(), ...this.floorShelves, ...this.polarityBlocks];
   }
 
   render(ctx, engine) {
@@ -1031,7 +1043,7 @@ class GlacierScene {
   }
 
   _renderPlatforms(ctx) {
-    for (const p of this.platforms) {
+    for (const p of this._getActivePlatforms()) {
       const under = ctx.createLinearGradient(p.x, p.y + p.h, p.x, p.y + p.h + p.depth);
       under.addColorStop(0, "rgba(92, 200, 235, 0.85)");
       under.addColorStop(0.5, "rgba(38, 122, 168, 0.8)");
@@ -1067,6 +1079,17 @@ class GlacierScene {
       ctx.moveTo(p.x + 14, p.y + 18);
       ctx.lineTo(p.x + p.w - 18, p.y + 18);
       ctx.stroke();
+    }
+
+    // Subtle split-lane signifiers in Level 2
+    if (this.level === 2) {
+      ctx.save();
+      ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillStyle = "rgba(180, 240, 255, 0.58)";
+      ctx.textAlign = "left";
+      ctx.fillText("UPPER LANE → SOLAR A", 262, 304);
+      ctx.fillText("LOWER LANE → SOLAR B", 560, 624);
+      ctx.restore();
     }
   }
 
