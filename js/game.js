@@ -1681,6 +1681,28 @@ class GlacierScene {
       }
       ctx.stroke();
 
+      // Connection link dots along the top edge for active stable bridges
+      let linkCount = 0;
+      for (const br of this.bridges) {
+        if (!br.stable) continue;
+        if (
+          (Math.abs(br.x1 - cx) < 2 && Math.abs(br.y1 + 6 - cy) < 2) ||
+          (Math.abs(br.x2 - cx) < 2 && Math.abs(br.y2 + 6 - cy) < 2)
+        ) {
+          linkCount += 1;
+        }
+      }
+      if (linkCount > 0) {
+        const spacing = 9;
+        const startX = cx - ((linkCount - 1) * spacing) * 0.5;
+        ctx.fillStyle = "#b8f6ff";
+        for (let k = 0; k < linkCount; k++) {
+          ctx.beginPath();
+          ctx.arc(startX + k * spacing, b.y - 5, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
       ctx.restore();
     }
   }
@@ -2090,6 +2112,11 @@ class GlacierScene {
       28,
       694
     );
+
+    if (stableCount >= 2) {
+      ctx.fillStyle = "#8ef6ff";
+      ctx.fillText("CHAIN LINK ACTIVE", 148, 638);
+    }
     ctx.restore();
   }
 
