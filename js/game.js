@@ -1,24 +1,46 @@
 /**
- * Glacier Catoptric - Glacier Environment Scene
+ * Glacier Catoptric - Glacier Environment & Platformer Physics
  * Features:
- *  - Sky gradient with soft aurora ribbons
- *  - Layered snowy mountain ranges with sunlit & shaded facets
- *  - Distant glaciers and crystalline ice spires
- *  - Ice platforms with snow caps and faceted undersides
- *  - Deep crevasses with animated rising cold mist
- *  - Multi-depth animated snowfall with wind sway
- *  - Movable player prism orb and live mirror reflection beam
+ *  - Sky gradient, moon, and animated aurora ribbons
+ *  - Layered snowy mountains and glacier spires
+ *  - Ice platforms, floor shelves, and deep crevasses with rising mist
+ *  - Multi-layer animated snowfall with wind sway
+ *  - Player movement, gravity, jumping (coyote time + jump buffer),
+ *    keyboard controls, and platform/shelf collision detection
+ *  - Live mirror reflection light beam aimed with mouse/touch
  */
 
 class GlacierScene {
   constructor() {
     this.time = 0;
 
+    // Physics constants
+    this.gravity = 1550;
+    this.maxFallSpeed = 980;
+    this.moveAccel = 1850;
+    this.airAccel = 1250;
+    this.maxSpeedX = 330;
+    this.groundFriction = 6.2; // Slightly slippery ice feel
+    this.airDrag = 1.6;
+    this.jumpSpeed = 620;
+    this.coyoteDuration = 0.12;
+    this.jumpBufferDuration = 0.12;
+
+    this.spawn = { x: 165, y: 560 };
+
     this.player = {
-      x: 300,
-      y: 350,
+      x: this.spawn.x,
+      y: this.spawn.y,
+      vx: 0,
+      vy: 0,
       radius: 22,
-      speed: 320,
+      grounded: false,
+      facing: 1,
+      coyoteTimer: 0,
+      jumpBufferTimer: 0,
+      scaleX: 1,
+      scaleY: 1,
+      lastGroundY: 630,
     };
 
     this.mirror = {
@@ -28,9 +50,7 @@ class GlacierScene {
       y2: 490,
     };
 
-    // Multi-layered snow particles
     this.snow = [];
-    // Rising crevasse mist puffs
     this.mist = [];
 
     // Static environment layout (1280x720 virtual world)
@@ -91,10 +111,8 @@ class GlacierScene {
 
   reset(engine) {
     this.time = 0;
-    this.player.x = engine.virtualWidth * 0.22;
-    this.player.y = 420;
+    this._respawnPlayer();
 
-    // Far, mid, and near snowfall layers
     this.snow = Array.from({ length: 120 }, () => {
       const layer = Math.random();
       const speedMul = layer < 0.45 ? 0.55 : layer < 0.8 ? 1.0 : 1.65;
@@ -109,7 +127,6 @@ class GlacierScene {
       };
     });
 
-    // Cold mist rising from the crevasses
     this.mist = [];
     for (const c of this.crevasses) {
       for (let i = 0; i < 6; i++) {
@@ -126,12 +143,30 @@ class GlacierScene {
     }
   }
 
+  _respawnPlayer() {
+    this.player.x = this.spawn.x;
+    this.player.y = this.spawn.y;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.grounded = false;
+    this.player.coyoteTimer = 0;
+    this.player.jumpBufferTimer = 0;
+    this.player.scaleX = 1;
+    this.player.scaleY = 1;
+  }
+
+  onKeyDown(code, engine) {
+    if (engine.state !== "playing") return;
+    if (code === "Space" || code === "KeyW" || code === "ArrowUp") {
+      this.player.jumpBufferTimer = this.jumpBufferDuration;
+    }
+  }
+
   updateAmbient(dt, engine) {
     this.time += dt;
     const w = engine.virtualWidth;
     const h = engine.virtualHeight;
 
-    // Animate snowfall with gentle wind sway
     for (const p of this.snow) {
       const sway = Math.sin(this.time * 1.1 + p.phase) * p.drift;
       p.x += (sway - 12) * dt;
@@ -145,7 +180,6 @@ class GlacierScene {
       if (p.x > w + 10) p.x = -10;
     }
 
-    // Animate rising crevasse mist
     for (const m of this.mist) {
       m.y -= m.vy * dt;
       m.x += Math.sin(this.time * 0.6 + m.phase) * 8 * dt;
@@ -158,25 +192,115 @@ class GlacierScene {
 
   update(dt, engine) {
     this.updateAmbient(dt, engine);
+    this._updatePlayer(dt, engine);
+  }
 
-    let dx = 0;
-    let dy = 0;
-    if (engine.input.isDown("KeyW", "ArrowUp")) dy -= 1;
-    if (engine.input.isDown("KeyS", "ArrowDown")) dy += 1;
-    if (engine.input.isDown("KeyA", "ArrowLeft")) dx -= 1;
-    if (engine.input.isDown("KeyD", "ArrowRight")) dx += 1;
+  _updatePlayer(dt, engine) {
+    const p = this.player;
+    const input = engine.input;
 
-    if (dx !== 0 || dy !== 0) {
-      const len = Math.hypot(dx, dy);
-      dx /= len;
-      dy /= len;
-      this.player.x += dx * this.player.speed * dt;
-      this.player.y += dy * this.player.speed * dt;
+    // Horizontal input
+    let moveDir = 0;
+    if (input.isDown("KeyA", "ArrowLeft")) moveDir -= 1;
+    if (input.isDown("KeyD", "ArrowRight")) moveDir += 1;
+
+    if (moveDir !== 0) {
+      p.facing = moveDir;
+      const accel = p.grounded ? this.moveAccel : this.airAccel;
+      p.vx += moveDir * accel * dt;
+      p.vx = Math.max(-this.maxSpeedX, Math.min(this.maxSpeedX, p.vx));
+    } else {
+      const drag = p.grounded ? this.groundFriction : this.airDrag;
+      p.vx *= Math.max(0, 1 - drag * dt);
+      if (Math.abs(p.vx) < 4) p.vx = 0;
     }
 
-    const pad = this.player.radius + 16;
-    this.player.x = Math.max(pad, Math.min(engine.virtualWidth - pad, this.player.x));
-    this.player.y = Math.max(pad, Math.min(engine.virtualHeight - pad, this.player.y));
+    // Coyote time & jump buffering
+    if (p.grounded) {
+      p.coyoteTimer = this.coyoteDuration;
+    } else {
+      p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
+    }
+
+    if (p.jumpBufferTimer > 0) {
+      p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
+    }
+
+    // Execute jump if buffered and within coyote window
+    if (p.jumpBufferTimer > 0 && p.coyoteTimer > 0) {
+      p.vy = -this.jumpSpeed;
+      p.grounded = false;
+      p.coyoteTimer = 0;
+      p.jumpBufferTimer = 0;
+      p.scaleX = 0.84;
+      p.scaleY = 1.2;
+    }
+
+    // Variable jump height when jump key is released early
+    const holdingJump = input.isDown("Space", "KeyW", "ArrowUp");
+    if (!holdingJump && p.vy < -180) {
+      p.vy *= 0.92;
+    }
+
+    // Apply gravity
+    p.vy = Math.min(this.maxFallSpeed, p.vy + this.gravity * dt);
+
+    // Integrate horizontal position and clamp to world bounds
+    p.x += p.vx * dt;
+    const minX = p.radius;
+    const maxX = engine.virtualWidth - p.radius;
+    if (p.x < minX) {
+      p.x = minX;
+      p.vx = 0;
+    } else if (p.x > maxX) {
+      p.x = maxX;
+      p.vx = 0;
+    }
+
+    // Swept vertical collision check against platforms & floor shelves
+    const prevBottom = p.y + p.radius;
+    const wasGrounded = p.grounded;
+    p.y += p.vy * dt;
+    const nextBottom = p.y + p.radius;
+    p.grounded = false;
+
+    if (p.vy >= 0) {
+      const surfaces = this._getSolidSurfaces();
+      for (const s of surfaces) {
+        const withinX = p.x + p.radius * 0.65 > s.x && p.x - p.radius * 0.65 < s.x + s.w;
+        if (withinX && prevBottom <= s.y + 8 && nextBottom >= s.y) {
+          p.y = s.y - p.radius;
+          p.vy = 0;
+          p.grounded = true;
+          p.lastGroundY = s.y;
+          if (!wasGrounded) {
+            p.scaleX = 1.22;
+            p.scaleY = 0.8;
+          }
+          break;
+        }
+      }
+    }
+
+    // Keep ceiling bound
+    if (p.y < p.radius) {
+      p.y = p.radius;
+      if (p.vy < 0) p.vy = 0;
+    }
+
+    // Respawn if fallen into a crevasse
+    if (p.y - p.radius > engine.virtualHeight + 70) {
+      this._respawnPlayer();
+    }
+
+    // Smoothly relax squash & stretch back to (1, 1)
+    p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 12);
+    p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 12);
+  }
+
+  _getSolidSurfaces() {
+    // Combine elevated platforms and bottom floor shelves
+    return [...this.platforms, ...this.floorShelves];
   }
 
   render(ctx, engine) {
@@ -192,14 +316,9 @@ class GlacierScene {
     this._renderFloorShelves(ctx, h);
     this._renderPlatforms(ctx);
 
-    // Light reflection beam & glacier mirror
     this._renderBeam(ctx, engine);
     this._renderMirror(ctx);
-
-    // Player prism orb
-    this._renderPlayer(ctx);
-
-    // Foreground snowfall
+    this._renderPlayer(ctx, engine);
     this._renderSnow(ctx);
   }
 
@@ -212,7 +331,6 @@ class GlacierScene {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
 
-    // Crisp winter moon glow
     const moonX = 990;
     const moonY = 120;
     const halo = ctx.createRadialGradient(moonX, moonY, 12, moonX, moonY, 150);
@@ -252,7 +370,6 @@ class GlacierScene {
   }
 
   _renderMountainRange(ctx, points, h, shadowColor, lightColor, snowColor, snowRatio) {
-    // Base silhouette
     ctx.fillStyle = shadowColor;
     ctx.beginPath();
     ctx.moveTo(points[0].x, h);
@@ -261,13 +378,11 @@ class GlacierScene {
     ctx.closePath();
     ctx.fill();
 
-    // Sunlit right slopes & snow caps for each peak
     for (let i = 1; i < points.length - 1; i += 2) {
       const left = points[i - 1];
       const peak = points[i];
       const right = points[i + 1];
 
-      // Lit facet
       ctx.fillStyle = lightColor;
       ctx.beginPath();
       ctx.moveTo(peak.x, peak.y);
@@ -277,7 +392,6 @@ class GlacierScene {
       ctx.closePath();
       ctx.fill();
 
-      // Snow cap
       const lx = peak.x + (left.x - peak.x) * snowRatio;
       const ly = peak.y + (left.y - peak.y) * snowRatio;
       const rx = peak.x + (right.x - peak.x) * snowRatio;
@@ -312,7 +426,6 @@ class GlacierScene {
       ctx.closePath();
       ctx.fill();
 
-      // Highlight facet edge
       ctx.strokeStyle = "rgba(235, 252, 255, 0.45)";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -331,14 +444,12 @@ class GlacierScene {
       ctx.fillStyle = abyss;
       ctx.fillRect(c.x, c.y - 6, c.w, h - c.y + 12);
 
-      // Subtle glowing blue ice depth lines
       const glow = ctx.createLinearGradient(c.x, c.y, c.x, h);
       glow.addColorStop(0, "rgba(92, 225, 230, 0.2)");
       glow.addColorStop(1, "rgba(92, 225, 230, 0)");
       ctx.fillStyle = glow;
       ctx.fillRect(c.x + 12, c.y, c.w - 24, h - c.y);
 
-      // Jagged inner walls
       ctx.fillStyle = "#0e3a59";
       ctx.beginPath();
       ctx.moveTo(c.x, c.y);
@@ -359,7 +470,6 @@ class GlacierScene {
       ctx.fill();
     }
 
-    // Rising cold mist inside crevasses
     for (const m of this.mist) {
       const grad = ctx.createRadialGradient(m.x, m.y, 4, m.x, m.y, m.r);
       grad.addColorStop(0, `rgba(170, 238, 255, ${m.alpha})`);
@@ -373,7 +483,6 @@ class GlacierScene {
 
   _renderFloorShelves(ctx, h) {
     for (const s of this.floorShelves) {
-      // Deep glacier base
       const body = ctx.createLinearGradient(s.x, s.y, s.x, h);
       body.addColorStop(0, "#1f6a91");
       body.addColorStop(0.4, "#134566");
@@ -381,11 +490,9 @@ class GlacierScene {
       ctx.fillStyle = body;
       ctx.fillRect(s.x, s.y, s.w, h - s.y);
 
-      // Snow top rim
       ctx.fillStyle = "#dff6ff";
       ctx.fillRect(s.x, s.y, s.w, 12);
 
-      // Soft ice lip highlight
       ctx.fillStyle = "rgba(110, 224, 245, 0.45)";
       ctx.fillRect(s.x, s.y + 12, s.w, 6);
     }
@@ -393,7 +500,6 @@ class GlacierScene {
 
   _renderPlatforms(ctx) {
     for (const p of this.platforms) {
-      // Faceted crystalline underside
       const under = ctx.createLinearGradient(p.x, p.y + p.h, p.x, p.y + p.h + p.depth);
       under.addColorStop(0, "rgba(92, 200, 235, 0.85)");
       under.addColorStop(0.5, "rgba(38, 122, 168, 0.8)");
@@ -410,7 +516,6 @@ class GlacierScene {
       ctx.closePath();
       ctx.fill();
 
-      // Main ice slab
       const slab = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
       slab.addColorStop(0, "#5bc8e8");
       slab.addColorStop(1, "#1e6e99");
@@ -419,13 +524,11 @@ class GlacierScene {
       ctx.roundRect(p.x, p.y, p.w, p.h, 8);
       ctx.fill();
 
-      // Crisp snow cap
       ctx.fillStyle = "#eafaff";
       ctx.beginPath();
       ctx.roundRect(p.x, p.y, p.w, 10, [8, 8, 3, 3]);
       ctx.fill();
 
-      // Top rim specular highlight
       ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -454,24 +557,66 @@ class GlacierScene {
     ctx.restore();
   }
 
-  _renderPlayer(ctx) {
-    const { x, y, radius } = this.player;
-    const glow = ctx.createRadialGradient(x, y, 4, x, y, radius * 2.4);
+  _renderPlayer(ctx, engine) {
+    const p = this.player;
+
+    // Ground contact shadow when standing on a surface
+    if (p.grounded) {
+      ctx.fillStyle = "rgba(4, 24, 42, 0.36)";
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + p.radius + 1, p.radius * 0.9, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Outer glow
+    const glow = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, p.radius * 2.4);
     glow.addColorStop(0, "rgba(125, 240, 255, 0.9)");
     glow.addColorStop(0.5, "rgba(92, 225, 230, 0.3)");
     glow.addColorStop(1, "rgba(92, 225, 230, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(x, y, radius * 2.4, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, p.radius * 2.4, 0, Math.PI * 2);
     ctx.fill();
+
+    // Body with squash & stretch
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(p.scaleX, p.scaleY);
 
     ctx.fillStyle = "#e4fbff";
     ctx.strokeStyle = "#5ce1e6";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    // Directional prism visor/eye
+    ctx.fillStyle = "#0e3e5c";
+    ctx.beginPath();
+    ctx.arc(p.facing * 7, -3, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#bff7ff";
+    ctx.beginPath();
+    ctx.arc(p.facing * 8.5, -4.5, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    if (engine.debug) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 220, 120, 0.85)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(p.x - p.radius, p.y - p.radius, p.radius * 2, p.radius * 2);
+      ctx.fillStyle = "#ffe596";
+      ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText(
+        `vx:${Math.round(p.vx)} vy:${Math.round(p.vy)} ${p.grounded ? "GROUND" : "AIR"}`,
+        p.x - 52,
+        p.y - p.radius - 10
+      );
+      ctx.restore();
+    }
   }
 
   _renderSnow(ctx) {
