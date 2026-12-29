@@ -1062,6 +1062,9 @@ class GlacierScene {
     this._renderSolarReceiver(ctx);
     this._renderPlayer(ctx, engine);
     this._renderSnow(ctx);
+    if (this.level === 4) {
+      this._renderGlacierCoreConduit(ctx);
+    }
     this._renderObjectives(ctx);
   }
 
@@ -2067,6 +2070,56 @@ class GlacierScene {
       );
       ctx.restore();
     }
+  }
+
+  _renderGlacierCoreConduit(ctx) {
+    const recA = this.receivers[0];
+    const recB = this.receivers[1];
+    const coreX = 640;
+    const coreY = 175;
+    const power = (recA.charge + recB.charge) * 0.5;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * (power > 0.8 ? 8 : 2.5));
+
+    ctx.save();
+    // Energy conduits from both receivers converging into the central Glacier Core
+    for (const rec of [recA, recB]) {
+      ctx.strokeStyle = rec.activated
+        ? "rgba(255, 240, 150, 0.72)"
+        : `rgba(92, 225, 230, ${0.14 + rec.charge * 0.4})`;
+      ctx.lineWidth = rec.activated ? 5 : 2.5;
+      ctx.beginPath();
+      ctx.moveTo(rec.x, rec.y);
+      ctx.lineTo(coreX, coreY);
+      ctx.stroke();
+    }
+
+    // Central Glacier Core diamond crystal
+    const haloR = 34 + power * 42 + pulse * 10;
+    const halo = ctx.createRadialGradient(coreX, coreY, 4, coreX, coreY, haloR);
+    halo.addColorStop(0, power > 0.9 ? "rgba(255, 250, 200, 0.95)" : "rgba(120, 235, 255, 0.55)");
+    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(coreX, coreY, haloR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = power > 0.9 ? "#fff9cc" : "#8ef0ff";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(coreX, coreY - 22);
+    ctx.lineTo(coreX + 16, coreY);
+    ctx.lineTo(coreX, coreY + 22);
+    ctx.lineTo(coreX - 16, coreY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = power > 0.9 ? "#fff5b8" : "#bfeaff";
+    ctx.fillText(`CORE ${Math.round(power * 100)}%`, coreX, coreY - 30);
+    ctx.restore();
   }
 
   _renderObjectives(ctx) {
