@@ -166,10 +166,42 @@ class GlacierScene {
       { x: 615, y: 555, w: 195, h: 28, depth: 42 },
     ];
 
-    // Extra split-lane skyway platforms used in Level 2
+    // Extra split-lane skyway platforms used in Level 2 & 3
     this.level2ExtraPlatforms = [
       { x: 255, y: 315, w: 185, h: 26, depth: 36 },
       { x: 660, y: 270, w: 200, h: 26, depth: 36 },
+    ];
+
+    // Moving snow cornices with animated sinusoidal patrol patterns
+    this.movingCornices = [
+      {
+        baseX: 350,
+        baseY: 540,
+        x: 350,
+        y: 540,
+        dx: 0,
+        dy: 0,
+        w: 118,
+        h: 22,
+        rangeX: 68,
+        rangeY: 0,
+        speed: 1.2,
+        phase: 0,
+      },
+      {
+        baseX: 845,
+        baseY: 485,
+        x: 845,
+        y: 485,
+        dx: 0,
+        dy: 0,
+        w: 110,
+        h: 22,
+        rangeX: 0,
+        rangeY: 54,
+        speed: 1.35,
+        phase: 1.4,
+      },
     ];
 
     this.floorShelves = [
@@ -372,11 +404,23 @@ class GlacierScene {
 
   update(dt, engine) {
     this.updateAmbient(dt, engine);
+    this._updateMovingCornices();
     this._updateBlockInteraction(engine);
     this._updateBridges();
     this._updateReflectors(dt, engine);
     this._updateReceiver(dt, engine);
     this._updatePlayer(dt, engine);
+  }
+
+  _updateMovingCornices() {
+    for (const c of this.movingCornices) {
+      const prevX = c.x;
+      const prevY = c.y;
+      c.x = c.baseX + Math.sin(this.time * c.speed + c.phase) * c.rangeX;
+      c.y = c.baseY + Math.sin(this.time * c.speed + c.phase) * c.rangeY;
+      c.dx = c.x - prevX;
+      c.dy = c.y - prevY;
+    }
   }
 
   _updateBridges() {
@@ -791,6 +835,11 @@ class GlacierScene {
           p.y = s.y - p.radius;
           p.vy = 0;
           p.grounded = true;
+          // Carry player along if standing on a moving snow cornice
+          if (s.dx || s.dy) {
+            p.x += s.dx;
+            p.y += s.dy;
+          }
           if (!wasGrounded) {
             p.scaleX = 1.22;
             p.scaleY = 0.8;
@@ -836,9 +885,11 @@ class GlacierScene {
   }
 
   _getActivePlatforms() {
-    return this.level >= 2
-      ? [...this.platforms, ...this.level2ExtraPlatforms]
-      : this.platforms;
+    const base =
+      this.level >= 2
+        ? [...this.platforms, ...this.level2ExtraPlatforms]
+        : this.platforms;
+    return [...base, ...this.movingCornices];
   }
 
   _getSolidSurfaces() {
@@ -857,6 +908,7 @@ class GlacierScene {
     this._renderCrevasses(ctx, h);
     this._renderFloorShelves(ctx, h);
     this._renderPlatforms(ctx);
+    this._renderMovingCornices(ctx);
     this._renderIceBridges(ctx);
     this._renderPolarityBlocks(ctx);
 
@@ -1107,6 +1159,59 @@ class GlacierScene {
       ctx.textAlign = "left";
       ctx.fillText("UPPER LANE → SOLAR A", 262, 304);
       ctx.fillText("LOWER LANE → SOLAR B", 560, 624);
+      ctx.restore();
+    }
+  }
+
+  _renderMovingCornices(ctx) {
+    for (const c of this.movingCornices) {
+      ctx.save();
+
+      // Subtle dashed motion track
+      ctx.strokeStyle = "rgba(180, 238, 255, 0.24)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath();
+      ctx.moveTo(
+        c.baseX - c.rangeX + c.w * 0.5,
+        c.baseY - c.rangeY + c.h * 0.5
+      );
+      ctx.lineTo(
+        c.baseX + c.rangeX + c.w * 0.5,
+        c.baseY + c.rangeY + c.h * 0.5
+      );
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Small icicle teeth hanging beneath the cornice
+      ctx.fillStyle = "rgba(130, 224, 248, 0.72)";
+      const teeth = 5;
+      for (let i = 0; i < teeth; i++) {
+        const tx = c.x + 14 + (i * (c.w - 28)) / (teeth - 1);
+        const th = 8 + (i % 2) * 8;
+        ctx.beginPath();
+        ctx.moveTo(tx - 6, c.y + c.h - 2);
+        ctx.lineTo(tx, c.y + c.h + th);
+        ctx.lineTo(tx + 6, c.y + c.h - 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Cornice ice body
+      const grad = ctx.createLinearGradient(c.x, c.y, c.x, c.y + c.h);
+      grad.addColorStop(0, "#7ce2f7");
+      grad.addColorStop(1, "#2a7da8");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(c.x, c.y, c.w, c.h, 7);
+      ctx.fill();
+
+      // Thick snow overhang cap
+      ctx.fillStyle = "#f2fcff";
+      ctx.beginPath();
+      ctx.roundRect(c.x - 3, c.y - 2, c.w + 6, 9, [7, 7, 3, 3]);
+      ctx.fill();
+
       ctx.restore();
     }
   }
