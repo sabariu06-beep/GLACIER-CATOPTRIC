@@ -81,6 +81,16 @@ class GlacierScene {
         minAngle: -Math.PI * 0.92,
         maxAngle: -Math.PI * 0.12,
       },
+      {
+        id: 4,
+        x: 660,
+        y: 610,
+        halfAperture: 46,
+        focalLength: 54,
+        angle: -Math.PI * 0.5, // Straight up
+        minAngle: -Math.PI * 0.9,
+        maxAngle: -Math.PI * 0.1,
+      },
     ];
 
     this.selectedReflector = 0;
@@ -282,6 +292,8 @@ class GlacierScene {
       this.selectedReflector = 1;
     } else if (code === "Digit3" && this.reflectors.length > 2) {
       this.selectedReflector = 2;
+    } else if (code === "Digit4" && this.reflectors.length > 3) {
+      this.selectedReflector = 3;
     }
   }
 
@@ -1276,20 +1288,18 @@ class GlacierScene {
 
     ctx.restore();
 
-    // Compact badge showing dish number & tilt angle when selected
-    if (isSelected) {
-      const deg = Math.round((r.angle * 180) / Math.PI);
-      ctx.save();
-      ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(6, 22, 36, 0.78)";
-      ctx.beginPath();
-      ctx.roundRect(r.x - 34, r.y + 32, 68, 20, 6);
-      ctx.fill();
-      ctx.fillStyle = "#fff1b8";
-      ctx.fillText(`#${r.id} ${deg}°`, r.x, r.y + 46);
-      ctx.restore();
-    }
+    // Compact badge showing dish number & tilt angle
+    const deg = Math.round((r.angle * 180) / Math.PI);
+    ctx.save();
+    ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = isSelected ? "rgba(6, 22, 36, 0.88)" : "rgba(6, 22, 36, 0.6)";
+    ctx.beginPath();
+    ctx.roundRect(r.x - 34, r.y + 32, 68, 20, 6);
+    ctx.fill();
+    ctx.fillStyle = isSelected ? "#fff1b8" : "#bfeaff";
+    ctx.fillText(`#${r.id} ${deg}°`, r.x, r.y + 46);
+    ctx.restore();
   }
 
   _renderSolarReceiver(ctx) {
