@@ -528,13 +528,74 @@ class GlacierScene {
 
         const rx = inX - 2 * dot * nx;
         const ry = inY - 2 * dot * ny;
-        const t = this._rayCircleHit(hx, hy, rx, ry, rec.x, rec.y, rec.radius + 4);
-        if (t !== null && t < 900) {
+        const hit = this._traceReflectedRay(hx, hy, rx, ry, 900);
+        if (hit.type === "receiver") {
           hits += 1;
         }
       }
     }
     return hits;
+  }
+
+  _traceReflectedRay(ox, oy, dx, dy, maxDist) {
+    let bestT = maxDist;
+    let bestType = "none";
+
+    // 1. Check solar receiver circle
+    const recT = this._rayCircleHit(
+      ox,
+      oy,
+      dx,
+      dy,
+      this.receiver.x,
+      this.receiver.y,
+      this.receiver.radius + 2
+    );
+    if (recT !== null && recT >= 0 && recT < bestT) {
+      bestT = recT;
+      bestType = "receiver";
+    }
+
+    // 2. Check elevated ice platforms
+    for (const p of this.platforms) {
+      const t = this._rayAABBHit(ox, oy, dx, dy, p.x, p.y, p.w, p.h);
+      if (t !== null && t > 2 && t < bestT) {
+        bestT = t;
+        bestType = "obstacle";
+      }
+    }
+
+    // 3. Check polarity blocks (movable light blockers)
+    for (const b of this.polarityBlocks) {
+      const t = this._rayAABBHit(ox, oy, dx, dy, b.x, b.y, b.w, b.h);
+      if (t !== null && t > 2 && t < bestT) {
+        bestT = t;
+        bestType = "obstacle";
+      }
+    }
+
+    return { t: bestT, type: bestType };
+  }
+
+  _rayAABBHit(ox, oy, dx, dy, x, y, w, h) {
+    const invX = Math.abs(dx) > 1e-8 ? 1 / dx : Infinity;
+    const invY = Math.abs(dy) > 1e-8 ? 1 / dy : Infinity;
+
+    const tx1 = (x - ox) * invX;
+    const tx2 = (x + w - ox) * invX;
+    const tminX = Math.min(tx1, tx2);
+    const tmaxX = Math.max(tx1, tx2);
+
+    const ty1 = (y - oy) * invY;
+    const ty2 = (y + h - oy) * invY;
+    const tminY = Math.min(ty1, ty2);
+    const tmaxY = Math.max(ty1, ty2);
+
+    const tEnter = Math.max(tminX, tminY);
+    const tExit = Math.min(tmaxX, tmaxY);
+
+    if (tExit < 0 || tEnter > tExit) return null;
+    return tEnter >= 0 ? tEnter : tExit;
   }
 
   _rayCircleHit(ox, oy, dx, dy, cx, cy, radius) {
@@ -1179,18 +1240,9 @@ class GlacierScene {
       const rx = inX - 2 * dot * nx;
       const ry = inY - 2 * dot * ny;
 
-      const hitT = this._rayCircleHit(
-        hx,
-        hy,
-        rx,
-        ry,
-        this.receiver.x,
-        this.receiver.y,
-        this.receiver.radius + 2
-      );
-      const rayLen = hitT !== null && hitT < 680 ? hitT : 680;
-      const ex = hx + rx * rayLen;
-      const ey = hy + ry * rayLen;
+      const trace = this._traceReflectedRay(hx, hy, rx, ry, 760);
+      const ex = hx + rx * trace.t;
+      const ey = hy + ry * trace.t;
 
       ctx.strokeStyle = "rgba(110, 232, 255, 0.16)";
       ctx.lineWidth = 9;
@@ -1211,6 +1263,14 @@ class GlacierScene {
       ctx.beginPath();
       ctx.arc(hx, hy, 2.5, 0, Math.PI * 2);
       ctx.fill();
+
+      // Impact spark where reflected beam collides with an obstacle or receiver
+      if (trace.type !== "none") {
+        ctx.fillStyle = trace.type === "receiver" ? "#fff6b3" : "#d8f6ff";
+        ctx.beginPath();
+        ctx.arc(ex, ey, trace.type === "receiver" ? 4.5 : 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     ctx.restore();
