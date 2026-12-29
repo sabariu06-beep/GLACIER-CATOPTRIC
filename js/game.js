@@ -11,6 +11,7 @@
 class GlacierScene {
   constructor() {
     this.time = 0;
+    this.level = 1;
 
     // Physics constants
     this.gravity = 1550;
@@ -177,6 +178,46 @@ class GlacierScene {
 
   reset(engine) {
     this.time = 0;
+    this.loadLevel(this.level, engine);
+  }
+
+  loadLevel(levelNum, engine) {
+    this.level = levelNum === 2 ? 2 : 1;
+    this.selectedReflector = 0;
+    this.selectedBlock = -1;
+    this.draggingBlock = -1;
+    this.draggingReflector = -1;
+    this.bridges = [];
+
+    if (this.level === 1) {
+      this.spawn = { x: 145, y: 560 };
+      this.receiver.x = 712;
+      this.receiver.y = 522;
+      this.reflectors[0].angle = -Math.PI * 0.42;
+      this.reflectors[1].angle = -Math.PI * 0.62;
+      this.reflectors[2].angle = -Math.PI * 0.72;
+      this.polarityBlocks = [
+        { x: 42, y: 582, w: 48, h: 48, polarity: "+" },
+        { x: 690, y: 588, w: 48, h: 48, polarity: "-" },
+        { x: 920, y: 337, w: 48, h: 48, polarity: "+" },
+        { x: 1185, y: 574, w: 48, h: 48, polarity: "-" },
+      ];
+    } else {
+      // Level 2: Combined reflectors, crevasse polarity bridges, and elevated receiver
+      this.spawn = { x: 95, y: 560 };
+      this.receiver.x = 1170;
+      this.receiver.y = 540;
+      this.reflectors[0].angle = -Math.PI * 0.75;
+      this.reflectors[1].angle = -Math.PI * 0.35;
+      this.reflectors[2].angle = -Math.PI * 0.8;
+      this.polarityBlocks = [
+        { x: 32, y: 582, w: 48, h: 48, polarity: "+" },
+        { x: 615, y: 588, w: 48, h: 48, polarity: "-" },
+        { x: 705, y: 588, w: 48, h: 48, polarity: "+" },
+        { x: 1215, y: 574, w: 48, h: 48, polarity: "-" },
+      ];
+    }
+
     this._respawnPlayer();
 
     this.receiver.charge = 0;
@@ -439,7 +480,7 @@ class GlacierScene {
     } else if (rec.completeDelay > 0) {
       rec.completeDelay -= dt;
       if (rec.completeDelay <= 0) {
-        engine.setState("levelComplete");
+        engine.setState(this.level >= 2 ? "victory" : "levelComplete");
       }
     }
   }
