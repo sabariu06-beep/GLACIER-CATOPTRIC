@@ -62,7 +62,7 @@
   });
 
   nextLevelBtn.addEventListener("click", () => {
-    const next = Math.min(3, scene.level + 1);
+    const next = Math.min(4, scene.level + 1);
     scene.loadLevel(next, engine);
     engine.setState("playing");
     syncUI(engine.state);

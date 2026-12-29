@@ -256,7 +256,7 @@ class GlacierScene {
   }
 
   loadLevel(levelNum, engine) {
-    this.level = levelNum === 3 ? 3 : levelNum === 2 ? 2 : 1;
+    this.level = levelNum === 4 ? 4 : levelNum === 3 ? 3 : levelNum === 2 ? 2 : 1;
     this.selectedReflector = 0;
     this.selectedBlock = -1;
     this.draggingBlock = -1;
@@ -296,7 +296,7 @@ class GlacierScene {
         { x: 705, y: 588, w: 48, h: 48, polarity: "+" },
         { x: 1215, y: 574, w: 48, h: 48, polarity: "-" },
       ];
-    } else {
+    } else if (this.level === 3) {
       // Level 3: Advanced multi-objective citadel combining all mechanics
       this.spawn = { x: 70, y: 560 };
       this.receivers[0].x = 760;
@@ -312,6 +312,25 @@ class GlacierScene {
         { x: 565, y: 588, w: 48, h: 48, polarity: "-" },
         { x: 710, y: 588, w: 48, h: 48, polarity: "+" },
         { x: 1220, y: 574, w: 48, h: 48, polarity: "-" },
+      ];
+    } else {
+      // Level 4: Final grand infield challenge combining every mechanic
+      this.spawn = { x: 64, y: 560 };
+      this.receivers[0].x = 345;
+      this.receivers[0].y = 262;
+      this.receivers[1].x = 1188;
+      this.receivers[1].y = 330;
+      this.reflectors[0].angle = -Math.PI * 0.86;
+      this.reflectors[1].angle = -Math.PI * 0.18;
+      this.reflectors[2].angle = -Math.PI * 0.88;
+      this.reflectors[3].angle = -Math.PI * 0.16;
+      this.polarityBlocks = [
+        { x: 22, y: 582, w: 48, h: 48, polarity: "+" },
+        { x: 290, y: 267, w: 48, h: 48, polarity: "-" },
+        { x: 565, y: 588, w: 48, h: 48, polarity: "-" },
+        { x: 710, y: 588, w: 48, h: 48, polarity: "+" },
+        { x: 890, y: 337, w: 48, h: 48, polarity: "+" },
+        { x: 1212, y: 574, w: 48, h: 48, polarity: "-" },
       ];
     }
 
@@ -610,7 +629,8 @@ class GlacierScene {
   }
 
   _getRequiredStableBridges() {
-    if (this.level >= 3) return 2;
+    if (this.level >= 4) return 3;
+    if (this.level === 3) return 2;
     if (this.level === 2) return 1;
     return 0;
   }
@@ -647,7 +667,7 @@ class GlacierScene {
       } else {
         this.completeDelay -= dt;
         if (this.completeDelay <= 0) {
-          engine.setState(this.level >= 3 ? "victory" : "levelComplete");
+          engine.setState(this.level >= 4 ? "victory" : "levelComplete");
         }
       }
     } else {
