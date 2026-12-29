@@ -990,6 +990,9 @@ class GlacierScene {
     this._renderMountainRange(ctx, this.farMountains, h, "#163957", "#235378", "#c8ecff", 0.38);
     this._renderMountainRange(ctx, this.midMountains, h, "#102d47", "#1b4568", "#dff5ff", 0.55);
     this._renderGlacierSpires(ctx);
+    if (this.level === 4) {
+      this._renderGlacierChamber(ctx, w, h);
+    }
     this._renderCrevasses(ctx, h);
     this._renderFloorShelves(ctx, h);
     this._renderPlatforms(ctx);
@@ -1092,6 +1095,97 @@ class GlacierScene {
       ctx.closePath();
       ctx.fill();
     }
+  }
+
+  _renderGlacierChamber(ctx, w, h) {
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.1);
+
+    ctx.save();
+
+    // Subtle deep chamber vignette tint
+    const chamberTint = ctx.createRadialGradient(w * 0.5, h * 0.45, 160, w * 0.5, h * 0.5, 760);
+    chamberTint.addColorStop(0, "rgba(18, 72, 112, 0.08)");
+    chamberTint.addColorStop(1, "rgba(4, 18, 34, 0.55)");
+    ctx.fillStyle = chamberTint;
+    ctx.fillRect(0, 0, w, h);
+
+    // Towering frozen cathedral pillars & arch ribs
+    ctx.strokeStyle = "rgba(110, 218, 250, 0.24)";
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.moveTo(70, h);
+    ctx.quadraticCurveTo(95, 120, w * 0.5, -20);
+    ctx.quadraticCurveTo(w - 95, 120, w - 70, h);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(215, 248, 255, 0.35)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(74, h);
+    ctx.quadraticCurveTo(100, 126, w * 0.5, -14);
+    ctx.quadraticCurveTo(w - 100, 126, w - 74, h);
+    ctx.stroke();
+
+    // Hanging ceiling icicles across the vault
+    ctx.fillStyle = "rgba(155, 232, 255, 0.55)";
+    for (let i = 0; i < 18; i++) {
+      const ix = 42 + i * 70;
+      const ih = 28 + ((i * 37) % 58);
+      const iw = 10 + (i % 3) * 5;
+      ctx.beginPath();
+      ctx.moveTo(ix - iw, 0);
+      ctx.lineTo(ix, ih);
+      ctx.lineTo(ix + iw, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Glowing crystal clusters framing the chamber
+    const clusters = [
+      { x: 145, y: 630, color: "#5ce1e6", scale: 1.05 },
+      { x: 640, y: 636, color: "#8a9eff", scale: 0.9 },
+      { x: 1140, y: 622, color: "#5cf0d0", scale: 1.1 },
+    ];
+
+    for (const c of clusters) {
+      const glow = ctx.createRadialGradient(c.x, c.y - 30, 8, c.x, c.y - 30, 110 * c.scale);
+      glow.addColorStop(0, `${c.color}55`);
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y - 30, 110 * c.scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      const shards = [
+        { dx: -22, h: 52, w: 14, tilt: -0.25 },
+        { dx: 0, h: 82 + pulse * 4, w: 18, tilt: 0 },
+        { dx: 24, h: 48, w: 13, tilt: 0.28 },
+      ];
+
+      for (const s of shards) {
+        ctx.save();
+        ctx.translate(c.x + s.dx * c.scale, c.y);
+        ctx.rotate(s.tilt);
+        ctx.fillStyle = c.color;
+        ctx.globalAlpha = 0.72 + pulse * 0.16;
+        ctx.beginPath();
+        ctx.moveTo(-s.w * c.scale, 0);
+        ctx.lineTo(0, -s.h * c.scale);
+        ctx.lineTo(s.w * c.scale, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -s.h * c.scale);
+        ctx.lineTo(0, -6);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
   }
 
   _renderGlacierSpires(ctx) {
