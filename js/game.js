@@ -159,6 +159,11 @@ class GlacierScene {
       { x: 920, y: 337, w: 48, h: 48, polarity: "+" },
       { x: 1030, y: 578, w: 48, h: 48, polarity: "-" },
     ];
+    this.selectedBlock = -1;
+    this.draggingBlock = -1;
+    this.dragOffset = { x: 0, y: 0 };
+    this.dragOrigin = { x: 0, y: 0 };
+    this.dragValid = true;
   }
 
   init(engine) {
@@ -223,6 +228,8 @@ class GlacierScene {
       this.player.jumpBufferTimer = this.jumpBufferDuration;
     } else if (code === "Tab") {
       this.selectedReflector = (this.selectedReflector + 1) % this.reflectors.length;
+    } else if (code === "KeyB") {
+      this.selectedBlock = (this.selectedBlock + 1) % this.polarityBlocks.length;
     } else if (code === "Digit1") {
       this.selectedReflector = 0;
     } else if (code === "Digit2" && this.reflectors.length > 1) {
@@ -262,9 +269,107 @@ class GlacierScene {
 
   update(dt, engine) {
     this.updateAmbient(dt, engine);
+    this._updateBlockInteraction(engine);
     this._updateReflectors(dt, engine);
     this._updateReceiver(dt, engine);
     this._updatePlayer(dt, engine);
+  }
+
+  _updateBlockInteraction(engine) {
+    const input = engine.input;
+    const px = input.pointer.x;
+    const py = input.pointer.y;
+
+    if (input.pointer.down) {
+      // Begin dragging a polarity block if clicked directly on one
+      if (this.draggingBlock === -1 && this.draggingReflector === -1) {
+        for (let i = this.polarityBlocks.length - 1; i >= 0; i--) {
+          const b = this.polarityBlocks[i];
+          if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
+            this.selectedBlock = i;
+            this.draggingBlock = i;
+            this.dragOffset.x = px - b.x;
+            this.dragOffset.y = py - b.y;
+            this.dragOrigin.x = b.x;
+            this.dragOrigin.y = b.y;
+            this.dragValid = true;
+            break;
+          }
+        }
+      }
+
+      // Move the dragged block with bounds clamping and collision check
+      if (this.draggingBlock !== -1) {
+        const b = this.polarityBlocks[this.draggingBlock];
+        b.x = Math.max(8, Math.min(engine.virtualWidth - b.w - 8, px - this.dragOffset.x));
+        b.y = Math.max(8, Math.min(engine.virtualHeight - b.h - 8, py - this.dragOffset.y));
+        this.dragValid = this._isBlockPlacementValid(this.draggingBlock);
+      }
+    } else if (this.draggingBlock !== -1) {
+      const b = this.polarityBlocks[this.draggingBlock];
+      if (!this.dragValid) {
+        // Revert to last valid position if overlapping
+        b.x = this.dragOrigin.x;
+        b.y = this.dragOrigin.y;
+      } else {
+        // Gently snap down onto a nearby platform/shelf surface if within 36px
+        const snapY = this._findSnapSurfaceY(b);
+        if (snapY !== null) {
+          b.y = snapY - b.h;
+          if (!this._isBlockPlacementValid(this.draggingBlock)) {
+            b.x = this.dragOrigin.x;
+            b.y = this.dragOrigin.y;
+          }
+        }
+      }
+      this.draggingBlock = -1;
+      this.dragValid = true;
+    }
+  }
+
+  _isBlockPlacementValid(index) {
+    const b = this.polarityBlocks[index];
+
+    // Check overlap with other polarity blocks
+    for (let i = 0; i < this.polarityBlocks.length; i++) {
+      if (i === index) continue;
+      const o = this.polarityBlocks[i];
+      if (
+        b.x < o.x + o.w &&
+        b.x + b.w > o.x &&
+        b.y < o.y + o.h &&
+        b.y + b.h > o.y
+      ) {
+        return false;
+      }
+    }
+
+    // Avoid overlapping the solar receiver core
+    const rec = this.receiver;
+    const nearX = Math.max(b.x, Math.min(rec.x, b.x + b.w));
+    const nearY = Math.max(b.y, Math.min(rec.y, b.y + b.h));
+    if (Math.hypot(rec.x - nearX, rec.y - nearY) < rec.radius + 4) {
+      return false;
+    }
+
+    return true;
+  }
+
+  _findSnapSurfaceY(b) {
+    const bottom = b.y + b.h;
+    const surfaces = [...this.platforms, ...this.floorShelves];
+    let bestY = null;
+    let bestDist = 36;
+
+    for (const s of surfaces) {
+      const overlapX = b.x + b.w * 0.7 > s.x && b.x + b.w * 0.3 < s.x + s.w;
+      const dist = s.y - bottom;
+      if (overlapX && dist >= -6 && dist <= bestDist) {
+        bestDist = dist;
+        bestY = s.y;
+      }
+    }
+    return bestY;
   }
 
   _updateReceiver(dt, engine) {
@@ -360,8 +465,8 @@ class GlacierScene {
       active.angle = Math.max(active.minAngle, Math.min(active.maxAngle, active.angle));
     }
 
-    // Pointer select & direct drag-to-tilt
-    if (input.pointer.down) {
+    // Pointer select & direct drag-to-tilt (skip if currently dragging a block)
+    if (input.pointer.down && this.draggingBlock === -1) {
       if (this.draggingReflector === -1) {
         let bestIdx = -1;
         let bestDist = 76;
@@ -727,7 +832,10 @@ class GlacierScene {
   _renderPolarityBlocks(ctx) {
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 3.2);
 
-    for (const b of this.polarityBlocks) {
+    for (let i = 0; i < this.polarityBlocks.length; i++) {
+      const b = this.polarityBlocks[i];
+      const isSelected = i === this.selectedBlock;
+      const isDragging = i === this.draggingBlock;
       const isPos = b.polarity === "+";
       const cx = b.x + b.w * 0.5;
       const cy = b.y + b.h * 0.5;
@@ -741,6 +849,21 @@ class GlacierScene {
         : `rgba(63, 169, 255, ${0.22 + pulse * 0.14})`;
 
       ctx.save();
+
+      // Valid / invalid placement outline while dragging or selected
+      if (isDragging || isSelected) {
+        ctx.strokeStyle = isDragging
+          ? this.dragValid
+            ? "rgba(92, 245, 195, 0.95)"
+            : "rgba(255, 95, 95, 0.95)"
+          : "rgba(255, 255, 255, 0.65)";
+        ctx.lineWidth = isDragging ? 2.5 : 1.8;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.roundRect(b.x - 5, b.y - 5, b.w + 10, b.h + 10, 11);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       // Soft outer polarity aura
       const aura = ctx.createRadialGradient(cx, cy, 8, cx, cy, b.w * 0.95);
