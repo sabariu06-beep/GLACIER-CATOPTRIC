@@ -1376,7 +1376,11 @@ class GlacierScene {
   }
 
   _renderPlatforms(ctx) {
-    for (const p of this._getActivePlatforms()) {
+    const staticPlatforms =
+      this.level >= 2
+        ? [...this.platforms, ...this.level2ExtraPlatforms]
+        : this.platforms;
+    for (const p of staticPlatforms) {
       const under = ctx.createLinearGradient(p.x, p.y + p.h, p.x, p.y + p.h + p.depth);
       under.addColorStop(0, "rgba(92, 200, 235, 0.85)");
       under.addColorStop(0.5, "rgba(38, 122, 168, 0.8)");
