@@ -17,8 +17,11 @@
   const playAgainBtn = document.getElementById("playAgainBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const debugBtn = document.getElementById("debugBtn");
+  const soundBtn = document.getElementById("soundBtn");
+  const levelBtns = document.querySelectorAll(".level-btn");
 
-  const scene = new GlacierScene();
+  const sfx = new SoundFX();
+  const scene = new GlacierScene(sfx);
 
   const syncUI = (state) => {
     levelValue.textContent = String(scene.level);
@@ -62,7 +65,7 @@
   });
 
   nextLevelBtn.addEventListener("click", () => {
-    const next = Math.min(4, scene.level + 1);
+    const next = Math.min(5, scene.level + 1);
     scene.loadLevel(next, engine);
     engine.setState("playing");
     syncUI(engine.state);
@@ -84,5 +87,19 @@
 
   debugBtn.addEventListener("click", () => {
     engine.toggleDebug();
+  });
+
+  soundBtn.addEventListener("click", () => {
+    const muted = sfx.toggleMute();
+    soundBtn.textContent = muted ? "MUTE" : "SFX";
+  });
+
+  levelBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const lvl = Number(btn.getAttribute("data-level")) || 1;
+      scene.loadLevel(lvl, engine);
+      engine.setState("playing");
+      syncUI(engine.state);
+    });
   });
 })();

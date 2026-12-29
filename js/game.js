@@ -9,9 +9,10 @@
  */
 
 class GlacierScene {
-  constructor() {
+  constructor(sfx = null) {
     this.time = 0;
     this.level = 1;
+    this.sfx = sfx;
 
     // Physics constants
     this.gravity = 1550;
@@ -256,7 +257,7 @@ class GlacierScene {
   }
 
   loadLevel(levelNum, engine) {
-    this.level = levelNum === 4 ? 4 : levelNum === 3 ? 3 : levelNum === 2 ? 2 : 1;
+    this.level = Math.max(1, Math.min(5, levelNum));
     this.selectedReflector = 0;
     this.selectedBlock = -1;
     this.draggingBlock = -1;
@@ -313,7 +314,7 @@ class GlacierScene {
         { x: 710, y: 588, w: 48, h: 48, polarity: "+" },
         { x: 1220, y: 574, w: 48, h: 48, polarity: "-" },
       ];
-    } else {
+    } else if (this.level === 4) {
       // Level 4: Final grand infield challenge combining every mechanic
       this.spawn = { x: 64, y: 560 };
       this.receivers[0].x = 345;
@@ -326,6 +327,25 @@ class GlacierScene {
       this.reflectors[3].angle = -Math.PI * 0.16;
       this.polarityBlocks = [
         { x: 22, y: 582, w: 48, h: 48, polarity: "+" },
+        { x: 290, y: 267, w: 48, h: 48, polarity: "-" },
+        { x: 565, y: 588, w: 48, h: 48, polarity: "-" },
+        { x: 710, y: 588, w: 48, h: 48, polarity: "+" },
+        { x: 890, y: 337, w: 48, h: 48, polarity: "+" },
+        { x: 1212, y: 574, w: 48, h: 48, polarity: "-" },
+      ];
+    } else {
+      // Level 5: Apex Sanctum — final release master puzzle
+      this.spawn = { x: 58, y: 560 };
+      this.receivers[0].x = 760;
+      this.receivers[0].y = 228;
+      this.receivers[1].x = 1188;
+      this.receivers[1].y = 330;
+      this.reflectors[0].angle = -Math.PI * 0.88;
+      this.reflectors[1].angle = -Math.PI * 0.15;
+      this.reflectors[2].angle = -Math.PI * 0.9;
+      this.reflectors[3].angle = -Math.PI * 0.14;
+      this.polarityBlocks = [
+        { x: 20, y: 582, w: 48, h: 48, polarity: "+" },
         { x: 290, y: 267, w: 48, h: 48, polarity: "-" },
         { x: 565, y: 588, w: 48, h: 48, polarity: "-" },
         { x: 710, y: 588, w: 48, h: 48, polarity: "+" },
@@ -649,6 +669,7 @@ class GlacierScene {
           rec.charge = Math.min(1, rec.charge + gain);
           if (rec.charge >= 1) {
             rec.activated = true;
+            if (this.sfx) this.sfx.activate();
           }
         } else {
           rec.charge = Math.max(0, rec.charge - rec.decayRate * dt);
@@ -667,7 +688,8 @@ class GlacierScene {
       } else {
         this.completeDelay -= dt;
         if (this.completeDelay <= 0) {
-          engine.setState(this.level >= 4 ? "victory" : "levelComplete");
+          if (this.sfx) this.sfx.victory();
+          engine.setState(this.level >= 5 ? "victory" : "levelComplete");
         }
       }
     } else {
@@ -935,6 +957,7 @@ class GlacierScene {
       p.jumpBufferTimer = 0;
       p.scaleX = 0.84;
       p.scaleY = 1.2;
+      if (this.sfx) this.sfx.jump();
     }
 
     const holdingJump = input.isDown("Space", "KeyW", "ArrowUp");
@@ -1047,7 +1070,7 @@ class GlacierScene {
     this._renderMountainRange(ctx, this.farMountains, h, "#163957", "#235378", "#c8ecff", 0.38);
     this._renderMountainRange(ctx, this.midMountains, h, "#102d47", "#1b4568", "#dff5ff", 0.55);
     this._renderGlacierSpires(ctx);
-    if (this.level === 4) {
+    if (this.level >= 4) {
       this._renderGlacierChamber(ctx, w, h);
     }
     this._renderCrevasses(ctx, h);
@@ -1062,7 +1085,7 @@ class GlacierScene {
     this._renderSolarReceiver(ctx);
     this._renderPlayer(ctx, engine);
     this._renderSnow(ctx);
-    if (this.level === 4) {
+    if (this.level >= 4) {
       this._renderGlacierCoreConduit(ctx);
     }
     this._renderObjectives(ctx);
