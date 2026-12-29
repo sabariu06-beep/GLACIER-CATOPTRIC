@@ -476,8 +476,6 @@ class GlacierScene {
       for (let j = i + 1; j < blocks.length; j++) {
         const a = blocks[i];
         const b = blocks[j];
-        if (a.polarity === b.polarity) continue;
-
         const ax = a.x + a.w * 0.5;
         const ay = a.y + a.h * 0.5;
         const bx = b.x + b.w * 0.5;
@@ -485,6 +483,7 @@ class GlacierScene {
         const dist = Math.hypot(bx - ax, by - ay);
 
         if (dist <= this.maxBridgeDist) {
+          const stable = a.polarity !== b.polarity;
           // Order left-to-right for easy walkable surface math
           if (ax <= bx) {
             bridges.push({
@@ -493,6 +492,7 @@ class GlacierScene {
               x2: bx,
               y2: by - 6,
               fromPos: a.polarity === "+",
+              stable,
             });
           } else {
             bridges.push({
@@ -501,6 +501,7 @@ class GlacierScene {
               x2: ax,
               y2: ay - 6,
               fromPos: b.polarity === "+",
+              stable,
             });
           }
         }
@@ -893,7 +894,7 @@ class GlacierScene {
         }
       }
 
-      // Also check walkable ice bridges generated between opposite polarity blocks
+      // Also check ice bridges generated between polarity blocks
       if (!p.grounded) {
         for (const br of this.bridges) {
           const spanX = br.x2 - br.x1;
@@ -902,12 +903,19 @@ class GlacierScene {
             const t = (p.x - br.x1) / spanX;
             const bridgeY = br.y1 + (br.y2 - br.y1) * t;
             if (prevBottom <= bridgeY + 12 && nextBottom >= bridgeY) {
-              p.y = bridgeY - p.radius;
-              p.vy = 0;
-              p.grounded = true;
-              if (!wasGrounded) {
-                p.scaleX = 1.22;
-                p.scaleY = 0.8;
+              if (br.stable) {
+                p.y = bridgeY - p.radius;
+                p.vy = 0;
+                p.grounded = true;
+                if (!wasGrounded) {
+                  p.scaleX = 1.22;
+                  p.scaleY = 0.8;
+                }
+              } else {
+                // Same-polarity unstable arc repels the player
+                p.y = bridgeY - p.radius;
+                p.vy = -340;
+                p.grounded = false;
               }
               break;
             }
@@ -1326,7 +1334,39 @@ class GlacierScene {
       ctx.save();
       ctx.lineCap = "round";
 
-      // Soft outer crystalline glow
+      const mx = (br.x1 + br.x2) * 0.5;
+      const my = (br.y1 + br.y2) * 0.5;
+
+      if (!br.stable) {
+        // Same-polarity unstable arc: flickering red-magenta dashed line
+        const jitter = Math.sin(this.time * 28) * 3;
+        ctx.strokeStyle = "rgba(255, 86, 120, 0.25)";
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(br.x1, br.y1 + 5);
+        ctx.lineTo(mx, my + 5 + jitter);
+        ctx.lineTo(br.x2, br.y2 + 5);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(255, 118, 148, 0.9)";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(br.x1, br.y1 + 5);
+        ctx.lineTo(mx, my + 5 + jitter);
+        ctx.lineTo(br.x2, br.y2 + 5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ff9eb3";
+        ctx.fillText("UNSTABLE", mx, my - 8);
+        ctx.restore();
+        continue;
+      }
+
+      // Soft outer crystalline glow (stable opposite-polarity bridge)
       ctx.strokeStyle = "rgba(92, 232, 255, 0.25)";
       ctx.lineWidth = 24;
       ctx.beginPath();
@@ -1369,6 +1409,11 @@ class GlacierScene {
       ctx.beginPath();
       ctx.arc(px, py + 2, 4, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#b8f6ff";
+      ctx.fillText("STABLE", mx, my - 8);
 
       ctx.restore();
     }
