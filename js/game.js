@@ -609,6 +609,12 @@ class GlacierScene {
     return bestY;
   }
 
+  _getRequiredStableBridges() {
+    if (this.level >= 3) return 2;
+    if (this.level === 2) return 1;
+    return 0;
+  }
+
   _updateReceiver(dt, engine) {
     const hitCounts = this._countReceiverHits();
     let allActivated = true;
@@ -632,7 +638,10 @@ class GlacierScene {
       if (!rec.activated) allActivated = false;
     }
 
-    if (allActivated) {
+    const stableBridges = this.bridges.filter((b) => b.stable).length;
+    const bridgesReady = stableBridges >= this._getRequiredStableBridges();
+
+    if (allActivated && bridgesReady) {
       if (this.completeDelay <= 0) {
         this.completeDelay = 0.65;
       } else {
@@ -641,6 +650,8 @@ class GlacierScene {
           engine.setState(this.level >= 3 ? "victory" : "levelComplete");
         }
       }
+    } else {
+      this.completeDelay = 0;
     }
   }
 
@@ -1839,36 +1850,46 @@ class GlacierScene {
   _renderObjectives(ctx) {
     const recA = this.receivers[0];
     const recB = this.receivers[1];
+    const stableCount = this.bridges.filter((b) => b.stable).length;
+    const reqBridges = this._getRequiredStableBridges();
+    const bridgesDone = stableCount >= reqBridges;
+
     ctx.save();
-    ctx.fillStyle = "rgba(6, 22, 36, 0.72)";
-    ctx.strokeStyle = "rgba(120, 220, 255, 0.28)";
+    ctx.fillStyle = "rgba(6, 22, 36, 0.76)";
+    ctx.strokeStyle = "rgba(120, 220, 255, 0.32)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(16, 622, 220, 82, 10);
+    ctx.roundRect(16, 618, 240, 88, 10);
     ctx.fill();
     ctx.stroke();
 
     ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "left";
     ctx.fillStyle = "#9be8ff";
-    ctx.fillText(`LEVEL ${this.level} OBJECTIVES`, 28, 642);
+    ctx.fillText(`LEVEL ${this.level} OBJECTIVES`, 28, 638);
 
     ctx.fillStyle = recA.activated ? "#b6ffcf" : "#eafaff";
     ctx.fillText(
       `[${recA.activated ? "✓" : " "}] Solar A: ${Math.round(recA.charge * 100)}%`,
       28,
-      662
+      658
     );
 
     ctx.fillStyle = recB.activated ? "#b6ffcf" : "#eafaff";
     ctx.fillText(
       `[${recB.activated ? "✓" : " "}] Solar B: ${Math.round(recB.charge * 100)}%`,
       28,
-      680
+      676
     );
 
-    ctx.fillStyle = this.bridges.length > 0 ? "#ffe596" : "#9bc4da";
-    ctx.fillText(`Ice Bridges: ${this.bridges.length}`, 28, 698);
+    ctx.fillStyle = bridgesDone ? "#b6ffcf" : "#ffe596";
+    ctx.fillText(
+      reqBridges > 0
+        ? `[${bridgesDone ? "✓" : " "}] Stable Bridges: ${stableCount}/${reqBridges}`
+        : `Stable Bridges: ${stableCount}`,
+      28,
+      694
+    );
     ctx.restore();
   }
 
