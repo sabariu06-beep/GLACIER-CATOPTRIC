@@ -1,13 +1,11 @@
 /**
- * Glacier Catoptric - Glacier Environment & Platformer Physics
+ * Glacier Catoptric - Glacier Environment, Platformer & Parabolic Reflectors
  * Features:
- *  - Sky gradient, moon, and animated aurora ribbons
- *  - Layered snowy mountains and glacier spires
- *  - Ice platforms, floor shelves, and deep crevasses with rising mist
- *  - Multi-layer animated snowfall with wind sway
- *  - Player movement, gravity, jumping (coyote time + jump buffer),
- *    keyboard controls, and platform/shelf collision detection
- *  - Live mirror reflection light beam aimed with mouse/touch
+ *  - Arctic sky, sun/moon glow, aurora, layered mountains, glacier spires
+ *  - Ice platforms, floor shelves, crevasses with rising mist, animated snowfall
+ *  - Player movement, gravity, jumping (coyote time + jump buffer), collisions
+ *  - Adjustable parabolic catoptric reflectors that focus & redirect sunlight
+ *    via Q/E tilt controls, Tab/1-3 selection, or direct mouse/touch drag
  */
 
 class GlacierScene {
@@ -20,13 +18,13 @@ class GlacierScene {
     this.moveAccel = 1850;
     this.airAccel = 1250;
     this.maxSpeedX = 330;
-    this.groundFriction = 6.2; // Slightly slippery ice feel
+    this.groundFriction = 6.2;
     this.airDrag = 1.6;
     this.jumpSpeed = 620;
     this.coyoteDuration = 0.12;
     this.jumpBufferDuration = 0.12;
 
-    this.spawn = { x: 165, y: 560 };
+    this.spawn = { x: 145, y: 560 };
 
     this.player = {
       x: this.spawn.x,
@@ -40,15 +38,53 @@ class GlacierScene {
       jumpBufferTimer: 0,
       scaleX: 1,
       scaleY: 1,
-      lastGroundY: 630,
     };
 
-    this.mirror = {
-      x1: 760,
-      y1: 200,
-      x2: 910,
-      y2: 490,
-    };
+    // Incoming sunlight direction (unit vector pointing down-left from the upper right)
+    const sdx = -0.36;
+    const sdy = 0.933;
+    const slen = Math.hypot(sdx, sdy);
+    this.sunDir = { x: sdx / slen, y: sdy / slen };
+    this.sunPos = { x: 1020, y: 112 };
+
+    // Adjustable parabolic catoptric reflectors
+    // angle = facing normal angle in radians (0 = right, -PI/2 = up, PI = left)
+    this.reflectors = [
+      {
+        id: 1,
+        x: 235,
+        y: 440,
+        halfAperture: 54,
+        focalLength: 62,
+        angle: -Math.PI * 0.42, // Tilted upward-right
+        minAngle: -Math.PI * 0.88,
+        maxAngle: -Math.PI * 0.08,
+      },
+      {
+        id: 2,
+        x: 590,
+        y: 390,
+        halfAperture: 58,
+        focalLength: 68,
+        angle: -Math.PI * 0.62, // Tilted upward-left
+        minAngle: -Math.PI * 0.92,
+        maxAngle: -Math.PI * 0.1,
+      },
+      {
+        id: 3,
+        x: 995,
+        y: 360,
+        halfAperture: 54,
+        focalLength: 62,
+        angle: -Math.PI * 0.72, // Tilted left-upward
+        minAngle: -Math.PI * 0.92,
+        maxAngle: -Math.PI * 0.12,
+      },
+    ];
+
+    this.selectedReflector = 0;
+    this.tiltSpeed = 1.45; // rad/s
+    this.draggingReflector = -1;
 
     this.snow = [];
     this.mist = [];
@@ -92,7 +128,6 @@ class GlacierScene {
       { x: 615, y: 555, w: 195, h: 28, depth: 42 },
     ];
 
-    // Floor shelves separated by deep crevasses
     this.floorShelves = [
       { x: 0, w: 345, y: 630 },
       { x: 495, w: 315, y: 642 },
@@ -157,8 +192,17 @@ class GlacierScene {
 
   onKeyDown(code, engine) {
     if (engine.state !== "playing") return;
+
     if (code === "Space" || code === "KeyW" || code === "ArrowUp") {
       this.player.jumpBufferTimer = this.jumpBufferDuration;
+    } else if (code === "Tab") {
+      this.selectedReflector = (this.selectedReflector + 1) % this.reflectors.length;
+    } else if (code === "Digit1") {
+      this.selectedReflector = 0;
+    } else if (code === "Digit2" && this.reflectors.length > 1) {
+      this.selectedReflector = 1;
+    } else if (code === "Digit3" && this.reflectors.length > 2) {
+      this.selectedReflector = 2;
     }
   }
 
@@ -192,14 +236,60 @@ class GlacierScene {
 
   update(dt, engine) {
     this.updateAmbient(dt, engine);
+    this._updateReflectors(dt, engine);
     this._updatePlayer(dt, engine);
+  }
+
+  _updateReflectors(dt, engine) {
+    const input = engine.input;
+    const active = this.reflectors[this.selectedReflector];
+
+    // Keyboard tilt controls (Q / [ tilt left, E / ] tilt right)
+    if (active) {
+      if (input.isDown("KeyQ", "BracketLeft")) {
+        active.angle -= this.tiltSpeed * dt;
+      }
+      if (input.isDown("KeyE", "BracketRight")) {
+        active.angle += this.tiltSpeed * dt;
+      }
+      active.angle = Math.max(active.minAngle, Math.min(active.maxAngle, active.angle));
+    }
+
+    // Pointer select & direct drag-to-tilt
+    if (input.pointer.down) {
+      if (this.draggingReflector === -1) {
+        let bestIdx = -1;
+        let bestDist = 76;
+        for (let i = 0; i < this.reflectors.length; i++) {
+          const r = this.reflectors[i];
+          const d = Math.hypot(input.pointer.x - r.x, input.pointer.y - r.y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx !== -1) {
+          this.selectedReflector = bestIdx;
+          this.draggingReflector = bestIdx;
+        }
+      }
+
+      if (this.draggingReflector !== -1) {
+        const r = this.reflectors[this.draggingReflector];
+        const aimAngle = Math.atan2(input.pointer.y - r.y, input.pointer.x - r.x);
+        if (aimAngle < 0) {
+          r.angle = Math.max(r.minAngle, Math.min(r.maxAngle, aimAngle));
+        }
+      }
+    } else {
+      this.draggingReflector = -1;
+    }
   }
 
   _updatePlayer(dt, engine) {
     const p = this.player;
     const input = engine.input;
 
-    // Horizontal input
     let moveDir = 0;
     if (input.isDown("KeyA", "ArrowLeft")) moveDir -= 1;
     if (input.isDown("KeyD", "ArrowRight")) moveDir += 1;
@@ -215,7 +305,6 @@ class GlacierScene {
       if (Math.abs(p.vx) < 4) p.vx = 0;
     }
 
-    // Coyote time & jump buffering
     if (p.grounded) {
       p.coyoteTimer = this.coyoteDuration;
     } else {
@@ -226,7 +315,6 @@ class GlacierScene {
       p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
     }
 
-    // Execute jump if buffered and within coyote window
     if (p.jumpBufferTimer > 0 && p.coyoteTimer > 0) {
       p.vy = -this.jumpSpeed;
       p.grounded = false;
@@ -236,16 +324,13 @@ class GlacierScene {
       p.scaleY = 1.2;
     }
 
-    // Variable jump height when jump key is released early
     const holdingJump = input.isDown("Space", "KeyW", "ArrowUp");
     if (!holdingJump && p.vy < -180) {
       p.vy *= 0.92;
     }
 
-    // Apply gravity
     p.vy = Math.min(this.maxFallSpeed, p.vy + this.gravity * dt);
 
-    // Integrate horizontal position and clamp to world bounds
     p.x += p.vx * dt;
     const minX = p.radius;
     const maxX = engine.virtualWidth - p.radius;
@@ -257,7 +342,6 @@ class GlacierScene {
       p.vx = 0;
     }
 
-    // Swept vertical collision check against platforms & floor shelves
     const prevBottom = p.y + p.radius;
     const wasGrounded = p.grounded;
     p.y += p.vy * dt;
@@ -272,7 +356,6 @@ class GlacierScene {
           p.y = s.y - p.radius;
           p.vy = 0;
           p.grounded = true;
-          p.lastGroundY = s.y;
           if (!wasGrounded) {
             p.scaleX = 1.22;
             p.scaleY = 0.8;
@@ -282,24 +365,20 @@ class GlacierScene {
       }
     }
 
-    // Keep ceiling bound
     if (p.y < p.radius) {
       p.y = p.radius;
       if (p.vy < 0) p.vy = 0;
     }
 
-    // Respawn if fallen into a crevasse
     if (p.y - p.radius > engine.virtualHeight + 70) {
       this._respawnPlayer();
     }
 
-    // Smoothly relax squash & stretch back to (1, 1)
     p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 12);
     p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 12);
   }
 
   _getSolidSurfaces() {
-    // Combine elevated platforms and bottom floor shelves
     return [...this.platforms, ...this.floorShelves];
   }
 
@@ -316,8 +395,7 @@ class GlacierScene {
     this._renderFloorShelves(ctx, h);
     this._renderPlatforms(ctx);
 
-    this._renderBeam(ctx, engine);
-    this._renderMirror(ctx);
+    this._renderSunlightAndReflectors(ctx);
     this._renderPlayer(ctx, engine);
     this._renderSnow(ctx);
   }
@@ -331,20 +409,21 @@ class GlacierScene {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
 
-    const moonX = 990;
-    const moonY = 120;
-    const halo = ctx.createRadialGradient(moonX, moonY, 12, moonX, moonY, 150);
-    halo.addColorStop(0, "rgba(220, 248, 255, 0.55)");
-    halo.addColorStop(0.35, "rgba(120, 210, 255, 0.16)");
+    // Arctic sun casting angled rays
+    const { x: sx, y: sy } = this.sunPos;
+    const halo = ctx.createRadialGradient(sx, sy, 14, sx, sy, 185);
+    halo.addColorStop(0, "rgba(255, 245, 200, 0.92)");
+    halo.addColorStop(0.28, "rgba(255, 214, 128, 0.36)");
+    halo.addColorStop(0.6, "rgba(120, 210, 255, 0.12)");
     halo.addColorStop(1, "rgba(120, 210, 255, 0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(moonX, moonY, 150, 0, Math.PI * 2);
+    ctx.arc(sx, sy, 185, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#e8f9ff";
+    ctx.fillStyle = "#fff6d6";
     ctx.beginPath();
-    ctx.arc(moonX, moonY, 26, 0, Math.PI * 2);
+    ctx.arc(sx, sy, 28, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -354,8 +433,8 @@ class GlacierScene {
     const wave = Math.sin(this.time * 0.45) * 18;
     const grad = ctx.createLinearGradient(0, 40, w, 220);
     grad.addColorStop(0, "rgba(62, 232, 210, 0)");
-    grad.addColorStop(0.3, "rgba(72, 232, 215, 0.14)");
-    grad.addColorStop(0.6, "rgba(96, 184, 255, 0.12)");
+    grad.addColorStop(0.3, "rgba(72, 232, 215, 0.12)");
+    grad.addColorStop(0.6, "rgba(96, 184, 255, 0.1)");
     grad.addColorStop(1, "rgba(96, 184, 255, 0)");
 
     ctx.fillStyle = grad;
@@ -538,29 +617,197 @@ class GlacierScene {
     }
   }
 
-  _renderMirror(ctx) {
+  _renderSunlightAndReflectors(ctx) {
+    // Draw rays for each parabolic reflector first
+    for (let i = 0; i < this.reflectors.length; i++) {
+      const r = this.reflectors[i];
+      this._renderParabolicRays(ctx, r);
+    }
+
+    // Draw reflector dishes & mounts on top of the beams
+    for (let i = 0; i < this.reflectors.length; i++) {
+      const r = this.reflectors[i];
+      const isSelected = i === this.selectedReflector;
+      this._renderReflectorDish(ctx, r, isSelected);
+    }
+  }
+
+  _renderParabolicRays(ctx, r) {
+    const cos = Math.cos(r.angle);
+    const sin = Math.sin(r.angle);
+    // Tangent perpendicular to optical axis
+    const tx = -sin;
+    const ty = cos;
+
+    const sampleCount = 5;
+    const inX = this.sunDir.x;
+    const inY = this.sunDir.y;
+
     ctx.save();
     ctx.lineCap = "round";
-    ctx.strokeStyle = "rgba(120, 232, 255, 0.28)";
-    ctx.lineWidth = 18;
+
+    for (let i = 0; i < sampleCount; i++) {
+      const frac = sampleCount === 1 ? 0 : (i / (sampleCount - 1)) * 2 - 1;
+      const u = frac * (r.halfAperture * 0.88);
+      // Parabola local coordinates: x_local = u^2 / (4f), y_local = u
+      const depth = (u * u) / (4 * r.focalLength);
+
+      const hx = r.x + cos * depth + tx * u;
+      const hy = r.y + sin * depth + ty * u;
+
+      // Incoming sunlight ray from upper sky
+      const sx = hx - inX * 520;
+      const sy = hy - inY * 520;
+      ctx.strokeStyle = "rgba(255, 224, 130, 0.14)";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 240, 178, 0.52)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+
+      // Local parabola inward normal: (1, -u / (2f)) normalized
+      const nlx = 1;
+      const nly = -u / (2 * r.focalLength);
+      const nLen = Math.hypot(nlx, nly);
+      const unx = nlx / nLen;
+      const uny = nly / nLen;
+
+      // Rotate normal into world space
+      let nx = cos * unx + tx * uny;
+      let ny = sin * unx + ty * uny;
+
+      // Only reflect sunlight hitting the front concave side
+      const dot = inX * nx + inY * ny;
+      if (dot >= 0) continue;
+
+      const rx = inX - 2 * dot * nx;
+      const ry = inY - 2 * dot * ny;
+
+      const ex = hx + rx * 680;
+      const ey = hy + ry * 680;
+
+      ctx.strokeStyle = "rgba(110, 232, 255, 0.16)";
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 236, 150, 0.78)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      // Crisp hit glint on the mirror
+      ctx.fillStyle = "rgba(255, 252, 224, 0.9)";
+      ctx.beginPath();
+      ctx.arc(hx, hy, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  _renderReflectorDish(ctx, r, isSelected) {
+    // Support pedestal anchored down to the platform
+    ctx.save();
+    ctx.strokeStyle = "#194f73";
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(this.mirror.x1, this.mirror.y1);
-    ctx.lineTo(this.mirror.x2, this.mirror.y2);
+    ctx.moveTo(r.x, r.y + 4);
+    ctx.lineTo(r.x, r.y + 25);
     ctx.stroke();
 
-    ctx.strokeStyle = "#c9f6ff";
-    ctx.lineWidth = 5;
+    ctx.fillStyle = "#2b739c";
     ctx.beginPath();
-    ctx.moveTo(this.mirror.x1, this.mirror.y1);
-    ctx.lineTo(this.mirror.x2, this.mirror.y2);
+    ctx.roundRect(r.x - 18, r.y + 20, 36, 8, 3);
+    ctx.fill();
+
+    // Rotate to dish orientation
+    ctx.translate(r.x, r.y);
+    ctx.rotate(r.angle);
+
+    // Selection halo ring
+    if (isSelected) {
+      ctx.strokeStyle = "rgba(92, 225, 230, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r.halfAperture + 10, -Math.PI * 0.65, Math.PI * 0.65);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Build parabola curve points
+    const steps = 20;
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const u = ((i / steps) * 2 - 1) * r.halfAperture;
+      const x = (u * u) / (4 * r.focalLength);
+      pts.push({ x, y: u });
+    }
+
+    // Dish dark backing
+    ctx.strokeStyle = isSelected ? "#1d6d96" : "#124969";
+    ctx.lineWidth = 10;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x - 3, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x - 3, pts[i].y);
     ctx.stroke();
+
+    // Mirror reflective front surface
+    ctx.strokeStyle = isSelected ? "#fff4bd" : "#c7f5ff";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.stroke();
+
+    // Focal point indicator
+    ctx.fillStyle = isSelected ? "#ffe680" : "rgba(180, 240, 255, 0.65)";
+    ctx.beginPath();
+    ctx.arc(r.focalLength, 0, isSelected ? 4.5 : 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pivot hub
+    ctx.fillStyle = isSelected ? "#5ce1e6" : "#6ea8c9";
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.restore();
+
+    // Compact badge showing dish number & tilt angle when selected
+    if (isSelected) {
+      const deg = Math.round((r.angle * 180) / Math.PI);
+      ctx.save();
+      ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(6, 22, 36, 0.78)";
+      ctx.beginPath();
+      ctx.roundRect(r.x - 34, r.y + 32, 68, 20, 6);
+      ctx.fill();
+      ctx.fillStyle = "#fff1b8";
+      ctx.fillText(`#${r.id} ${deg}°`, r.x, r.y + 46);
+      ctx.restore();
+    }
   }
 
   _renderPlayer(ctx, engine) {
     const p = this.player;
 
-    // Ground contact shadow when standing on a surface
     if (p.grounded) {
       ctx.fillStyle = "rgba(4, 24, 42, 0.36)";
       ctx.beginPath();
@@ -568,7 +815,6 @@ class GlacierScene {
       ctx.fill();
     }
 
-    // Outer glow
     const glow = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, p.radius * 2.4);
     glow.addColorStop(0, "rgba(125, 240, 255, 0.9)");
     glow.addColorStop(0.5, "rgba(92, 225, 230, 0.3)");
@@ -578,7 +824,6 @@ class GlacierScene {
     ctx.arc(p.x, p.y, p.radius * 2.4, 0, Math.PI * 2);
     ctx.fill();
 
-    // Body with squash & stretch
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(p.scaleX, p.scaleY);
@@ -591,7 +836,6 @@ class GlacierScene {
     ctx.fill();
     ctx.stroke();
 
-    // Directional prism visor/eye
     ctx.fillStyle = "#0e3e5c";
     ctx.beginPath();
     ctx.arc(p.facing * 7, -3, 4.5, 0, Math.PI * 2);
@@ -626,100 +870,5 @@ class GlacierScene {
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
     }
-  }
-
-  _renderBeam(ctx, engine) {
-    const ox = this.player.x;
-    const oy = this.player.y;
-    let dirX = engine.input.pointer.x - ox;
-    let dirY = engine.input.pointer.y - oy;
-    const len = Math.hypot(dirX, dirY);
-    if (len < 1) {
-      dirX = 1;
-      dirY = 0;
-    } else {
-      dirX /= len;
-      dirY /= len;
-    }
-
-    const maxDist = 1600;
-    const hit = this._intersectSegment(
-      ox,
-      oy,
-      dirX,
-      dirY,
-      this.mirror.x1,
-      this.mirror.y1,
-      this.mirror.x2,
-      this.mirror.y2
-    );
-
-    ctx.save();
-    ctx.lineCap = "round";
-
-    if (hit && hit.t > 0 && hit.t < maxDist) {
-      const hx = ox + dirX * hit.t;
-      const hy = oy + dirY * hit.t;
-
-      this._strokeBeam(ctx, ox, oy, hx, hy, "#5ce1e6");
-
-      const mx = this.mirror.x2 - this.mirror.x1;
-      const my = this.mirror.y2 - this.mirror.y1;
-      const mLen = Math.hypot(mx, my);
-      let nx = -my / mLen;
-      let ny = mx / mLen;
-      if (dirX * nx + dirY * ny > 0) {
-        nx = -nx;
-        ny = -ny;
-      }
-
-      const dot = dirX * nx + dirY * ny;
-      const rx = dirX - 2 * dot * nx;
-      const ry = dirY - 2 * dot * ny;
-
-      this._strokeBeam(ctx, hx, hy, hx + rx * 900, hy + ry * 900, "#9be8ff");
-
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(hx, hy, 6, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      this._strokeBeam(ctx, ox, oy, ox + dirX * maxDist, oy + dirY * maxDist, "#5ce1e6");
-    }
-
-    ctx.restore();
-  }
-
-  _strokeBeam(ctx, x1, y1, x2, y2, color) {
-    ctx.strokeStyle = "rgba(92, 225, 230, 0.22)";
-    ctx.lineWidth = 14;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-  }
-
-  _intersectSegment(ox, oy, dx, dy, x1, y1, x2, y2) {
-    const sx = x2 - x1;
-    const sy = y2 - y1;
-    const denom = dx * sy - dy * sx;
-    if (Math.abs(denom) < 1e-6) return null;
-
-    const qx = x1 - ox;
-    const qy = y1 - oy;
-    const t = (qx * sy - qy * sx) / denom;
-    const u = (qx * dy - qy * dx) / denom;
-
-    if (t >= 0 && u >= 0 && u <= 1) {
-      return { t, u };
-    }
-    return null;
   }
 }
