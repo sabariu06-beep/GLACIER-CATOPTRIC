@@ -142,22 +142,23 @@ class GlacierScene {
     ];
 
     this.floorShelves = [
-      { x: 0, w: 345, y: 630 },
-      { x: 495, w: 315, y: 642 },
-      { x: 965, w: 315, y: 626 },
+      { x: 0, w: 260, y: 630 },
+      { x: 550, w: 220, y: 636 },
+      { x: 1070, w: 210, y: 622 },
     ];
 
+    // Wide crevasses (> max jump reach ~264px) requiring polarity-block ice bridges
     this.crevasses = [
-      { x: 345, w: 150, y: 630 },
-      { x: 810, w: 155, y: 632 },
+      { x: 260, w: 290, y: 630 },
+      { x: 770, w: 300, y: 628 },
     ];
 
-    // Polarity blocks: positive ('+') and negative ('-')
+    // Polarity blocks: positioned so the player must drag them toward crevasse edges
     this.polarityBlocks = [
-      { x: 255, y: 582, w: 48, h: 48, polarity: "+" },
-      { x: 525, y: 594, w: 48, h: 48, polarity: "-" },
+      { x: 42, y: 582, w: 48, h: 48, polarity: "+" },
+      { x: 690, y: 588, w: 48, h: 48, polarity: "-" },
       { x: 920, y: 337, w: 48, h: 48, polarity: "+" },
-      { x: 1030, y: 578, w: 48, h: 48, polarity: "-" },
+      { x: 1185, y: 574, w: 48, h: 48, polarity: "-" },
     ];
     this.selectedBlock = -1;
     this.draggingBlock = -1;
@@ -857,6 +858,22 @@ class GlacierScene {
       ctx.fillStyle = "rgba(110, 224, 245, 0.45)";
       ctx.fillRect(s.x, s.y + 12, s.w, 6);
     }
+
+    // Subtle dashed anchor hints near crevasse edges to signal bridge placement
+    ctx.save();
+    ctx.strokeStyle = "rgba(120, 232, 255, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    const hints = [
+      { x: 204, y: 582 },
+      { x: 558, y: 588 },
+      { x: 714, y: 588 },
+      { x: 1078, y: 574 },
+    ];
+    for (const h of hints) {
+      ctx.strokeRect(h.x, h.y, 48, 48);
+    }
+    ctx.restore();
   }
 
   _renderPlatforms(ctx) {
