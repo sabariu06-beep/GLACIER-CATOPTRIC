@@ -5,17 +5,20 @@
   const stateValue = document.getElementById("stateValue");
   const menuOverlay = document.getElementById("menuOverlay");
   const pauseOverlay = document.getElementById("pauseOverlay");
+  const completeOverlay = document.getElementById("completeOverlay");
 
   const startBtn = document.getElementById("startBtn");
   const resumeBtn = document.getElementById("resumeBtn");
   const restartBtn = document.getElementById("restartBtn");
+  const playAgainBtn = document.getElementById("playAgainBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const debugBtn = document.getElementById("debugBtn");
 
   const syncUI = (state) => {
-    stateValue.textContent = state.toUpperCase();
+    stateValue.textContent = state === "levelComplete" ? "COMPLETE" : state.toUpperCase();
     menuOverlay.classList.toggle("hidden", state !== "menu");
     pauseOverlay.classList.toggle("hidden", state !== "paused");
+    completeOverlay.classList.toggle("hidden", state !== "levelComplete");
     hud.classList.toggle("hidden", state === "menu");
   };
 
@@ -42,6 +45,10 @@
   });
 
   restartBtn.addEventListener("click", () => {
+    engine.restart();
+  });
+
+  playAgainBtn.addEventListener("click", () => {
     engine.restart();
   });
 

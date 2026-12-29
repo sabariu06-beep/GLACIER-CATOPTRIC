@@ -86,6 +86,19 @@ class GlacierScene {
     this.tiltSpeed = 1.45; // rad/s
     this.draggingReflector = -1;
 
+    // Solar receiver goal for Level 1 (sits on the { x: 615, y: 555, w: 195 } platform)
+    this.receiver = {
+      x: 712,
+      y: 522,
+      radius: 26,
+      charge: 0,
+      chargeRate: 0.42, // per second per ray (clamped)
+      decayRate: 0.18,
+      hitRays: 0,
+      activated: false,
+      completeDelay: 0,
+    };
+
     this.snow = [];
     this.mist = [];
 
@@ -147,6 +160,11 @@ class GlacierScene {
   reset(engine) {
     this.time = 0;
     this._respawnPlayer();
+
+    this.receiver.charge = 0;
+    this.receiver.hitRays = 0;
+    this.receiver.activated = false;
+    this.receiver.completeDelay = 0;
 
     this.snow = Array.from({ length: 120 }, () => {
       const layer = Math.random();
@@ -237,7 +255,86 @@ class GlacierScene {
   update(dt, engine) {
     this.updateAmbient(dt, engine);
     this._updateReflectors(dt, engine);
+    this._updateReceiver(dt, engine);
     this._updatePlayer(dt, engine);
+  }
+
+  _updateReceiver(dt, engine) {
+    const rec = this.receiver;
+    const hitCount = this._countReceiverHits();
+    rec.hitRays = hitCount;
+
+    if (!rec.activated) {
+      if (hitCount > 0) {
+        const gain = Math.min(2.2, 0.75 + hitCount * 0.35) * rec.chargeRate * dt;
+        rec.charge = Math.min(1, rec.charge + gain);
+        if (rec.charge >= 1) {
+          rec.activated = true;
+          rec.completeDelay = 0.65;
+        }
+      } else {
+        rec.charge = Math.max(0, rec.charge - rec.decayRate * dt);
+      }
+    } else if (rec.completeDelay > 0) {
+      rec.completeDelay -= dt;
+      if (rec.completeDelay <= 0) {
+        engine.setState("levelComplete");
+      }
+    }
+  }
+
+  _countReceiverHits() {
+    let hits = 0;
+    const rec = this.receiver;
+    const inX = this.sunDir.x;
+    const inY = this.sunDir.y;
+
+    for (const r of this.reflectors) {
+      const cos = Math.cos(r.angle);
+      const sin = Math.sin(r.angle);
+      const tx = -sin;
+      const ty = cos;
+      const sampleCount = 5;
+
+      for (let i = 0; i < sampleCount; i++) {
+        const frac = (i / (sampleCount - 1)) * 2 - 1;
+        const u = frac * (r.halfAperture * 0.88);
+        const depth = (u * u) / (4 * r.focalLength);
+        const hx = r.x + cos * depth + tx * u;
+        const hy = r.y + sin * depth + ty * u;
+
+        const nlx = 1;
+        const nly = -u / (2 * r.focalLength);
+        const nLen = Math.hypot(nlx, nly);
+        const nx = cos * (nlx / nLen) + tx * (nly / nLen);
+        const ny = sin * (nlx / nLen) + ty * (nly / nLen);
+
+        const dot = inX * nx + inY * ny;
+        if (dot >= 0) continue;
+
+        const rx = inX - 2 * dot * nx;
+        const ry = inY - 2 * dot * ny;
+        const t = this._rayCircleHit(hx, hy, rx, ry, rec.x, rec.y, rec.radius + 4);
+        if (t !== null && t < 900) {
+          hits += 1;
+        }
+      }
+    }
+    return hits;
+  }
+
+  _rayCircleHit(ox, oy, dx, dy, cx, cy, radius) {
+    const fx = ox - cx;
+    const fy = oy - cy;
+    const b = 2 * (fx * dx + fy * dy);
+    const c = fx * fx + fy * fy - radius * radius;
+    const disc = b * b - 4 * c;
+    if (disc < 0) return null;
+    const sqrtDisc = Math.sqrt(disc);
+    const t1 = (-b - sqrtDisc) * 0.5;
+    if (t1 >= 0) return t1;
+    const t2 = (-b + sqrtDisc) * 0.5;
+    return t2 >= 0 ? t2 : null;
   }
 
   _updateReflectors(dt, engine) {
@@ -396,6 +493,7 @@ class GlacierScene {
     this._renderPlatforms(ctx);
 
     this._renderSunlightAndReflectors(ctx);
+    this._renderSolarReceiver(ctx);
     this._renderPlayer(ctx, engine);
     this._renderSnow(ctx);
   }
@@ -690,8 +788,18 @@ class GlacierScene {
       const rx = inX - 2 * dot * nx;
       const ry = inY - 2 * dot * ny;
 
-      const ex = hx + rx * 680;
-      const ey = hy + ry * 680;
+      const hitT = this._rayCircleHit(
+        hx,
+        hy,
+        rx,
+        ry,
+        this.receiver.x,
+        this.receiver.y,
+        this.receiver.radius + 2
+      );
+      const rayLen = hitT !== null && hitT < 680 ? hitT : 680;
+      const ex = hx + rx * rayLen;
+      const ey = hy + ry * rayLen;
 
       ctx.strokeStyle = "rgba(110, 232, 255, 0.16)";
       ctx.lineWidth = 9;
@@ -803,6 +911,85 @@ class GlacierScene {
       ctx.fillText(`#${r.id} ${deg}°`, r.x, r.y + 46);
       ctx.restore();
     }
+  }
+
+  _renderSolarReceiver(ctx) {
+    const rec = this.receiver;
+    const active = rec.charge > 0.01;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * (rec.activated ? 10 : 4));
+
+    // Pedestal connecting to the platform at y=555
+    ctx.save();
+    ctx.fillStyle = "#164463";
+    ctx.fillRect(rec.x - 10, rec.y + 14, 20, 22);
+    ctx.fillStyle = "#2b739c";
+    ctx.beginPath();
+    ctx.roundRect(rec.x - 24, rec.y + 30, 48, 8, 3);
+    ctx.fill();
+
+    // Outer ambient glow
+    const glowR = rec.radius * (rec.activated ? 2.8 + pulse * 0.4 : 1.7 + rec.charge * 1.0);
+    const glow = ctx.createRadialGradient(rec.x, rec.y, 4, rec.x, rec.y, glowR);
+    if (rec.activated || rec.hitRays > 0) {
+      glow.addColorStop(0, `rgba(255, 240, 150, ${0.45 + rec.charge * 0.45})`);
+      glow.addColorStop(0.5, `rgba(255, 196, 84, ${0.22 + rec.charge * 0.28})`);
+      glow.addColorStop(1, "rgba(255, 196, 84, 0)");
+    } else {
+      glow.addColorStop(0, "rgba(92, 225, 230, 0.28)");
+      glow.addColorStop(1, "rgba(92, 225, 230, 0)");
+    }
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(rec.x, rec.y, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Receiver housing
+    ctx.fillStyle = "#0e2d45";
+    ctx.strokeStyle = active ? "#ffe07a" : "#67b7d4";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(rec.x, rec.y, rec.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner solar core
+    ctx.fillStyle = rec.activated
+      ? "#fff7c2"
+      : rec.hitRays > 0
+      ? `rgba(255, 224, 118, ${0.35 + rec.charge * 0.65})`
+      : "#1f5a7d";
+    ctx.beginPath();
+    ctx.arc(rec.x, rec.y, rec.radius * 0.56, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Charge ring arc
+    if (rec.charge > 0) {
+      ctx.strokeStyle = rec.activated ? "#fff2a6" : "#ffcf5c";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(
+        rec.x,
+        rec.y,
+        rec.radius + 7,
+        -Math.PI * 0.5,
+        -Math.PI * 0.5 + Math.PI * 2 * rec.charge
+      );
+      ctx.stroke();
+    }
+
+    // Small status label
+    ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = rec.activated ? "#fff5b8" : "#bfeaff";
+    const pct = Math.round(rec.charge * 100);
+    ctx.fillText(
+      rec.activated ? "ONLINE" : `SOLAR ${pct}%`,
+      rec.x,
+      rec.y - rec.radius - 13
+    );
+
+    ctx.restore();
   }
 
   _renderPlayer(ctx, engine) {
