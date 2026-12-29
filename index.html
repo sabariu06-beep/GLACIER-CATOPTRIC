@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Glacier Catoptric</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="viewport">
+      <canvas id="gameCanvas" aria-label="Glacier Catoptric Game Canvas"></canvas>
+
+      <!-- Minimal HUD (shown while playing) -->
+      <div id="hud" class="hud hidden" aria-live="polite">
+        <div class="hud-group">
+          <span class="badge">FPS: <strong id="fpsValue">60</strong></span>
+          <span class="badge">State: <strong id="stateValue">PLAYING</strong></span>
+        </div>
+        <div class="hud-group">
+          <button id="debugBtn" class="icon-btn" type="button" title="Toggle Debug (F3)">DBG</button>
+          <button id="pauseBtn" class="icon-btn" type="button" title="Pause (P / Esc)">II</button>
+        </div>
+      </div>
+
+      <!-- Menu Overlay -->
+      <div id="menuOverlay" class="overlay">
+        <div class="panel">
+          <p class="eyebrow">2D HTML5 CANVAS FOUNDATION</p>
+          <h1>Glacier Catoptric</h1>
+          <p class="subtitle">
+            Responsive high-DPI canvas, fixed-timestep game engine, input handling, and a starter glacier light-reflection scene.
+          </p>
+          <div class="actions">
+            <button id="startBtn" class="btn primary" type="button">Start Game</button>
+          </div>
+          <p class="controls-hint">
+            <kbd>WASD</kbd> / <kbd>Arrows</kbd> Move &nbsp;&middot;&nbsp;
+            <kbd>Mouse / Touch</kbd> Aim &nbsp;&middot;&nbsp;
+            <kbd>P</kbd> Pause &nbsp;&middot;&nbsp;
+            <kbd>F3</kbd> Debug
+          </p>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pauseOverlay" class="overlay hidden">
+        <div class="panel">
+          <h2>Paused</h2>
+          <p class="subtitle">Simulation loop suspended.</p>
+          <div class="actions">
+            <button id="resumeBtn" class="btn primary" type="button">Resume</button>
+            <button id="restartBtn" class="btn" type="button">Restart</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/engine.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
