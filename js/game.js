@@ -204,6 +204,18 @@ class GlacierScene {
       },
     ];
 
+    // Temporary timed ice pathways (cycle: solid -> flashing warning -> vanished)
+    this.timedPathways = [
+      { x: 405, y: 472, w: 112, h: 20, period: 5.5, phase: 0.0, active: true, warning: false },
+      { x: 742, y: 382, w: 118, h: 20, period: 6.0, phase: 2.2, active: true, warning: false },
+    ];
+
+    // Timed frost geyser obstacles rising from the crevasses
+    this.timedObstacles = [
+      { x: 388, y: 470, w: 34, h: 170, period: 4.4, phase: 0.0, active: false, telegraph: false },
+      { x: 912, y: 465, w: 34, h: 175, period: 4.8, phase: 2.0, active: false, telegraph: false },
+    ];
+
     this.floorShelves = [
       { x: 0, w: 260, y: 630 },
       { x: 550, w: 220, y: 636 },
@@ -405,11 +417,44 @@ class GlacierScene {
   update(dt, engine) {
     this.updateAmbient(dt, engine);
     this._updateMovingCornices();
+    this._updateTimedElements();
     this._updateBlockInteraction(engine);
     this._updateBridges();
     this._updateReflectors(dt, engine);
     this._updateReceiver(dt, engine);
     this._updatePlayer(dt, engine);
+  }
+
+  _updateTimedElements() {
+    // Temporary pathways: 55% solid, 18% warning flash, 27% gone
+    for (const tp of this.timedPathways) {
+      const cycle = ((this.time + tp.phase) % tp.period) / tp.period;
+      tp.active = cycle < 0.73;
+      tp.warning = cycle >= 0.55 && cycle < 0.73;
+      tp.progress = cycle < 0.73 ? 1 - cycle / 0.73 : 0;
+    }
+
+    // Timed frost geysers: 62% dormant, 14% telegraph, 24% active burst
+    for (const ob of this.timedObstacles) {
+      const cycle = ((this.time + ob.phase) % ob.period) / ob.period;
+      ob.telegraph = cycle >= 0.62 && cycle < 0.76;
+      ob.active = cycle >= 0.76;
+
+      // Knock player upward/back if colliding with an active frost geyser
+      if (ob.active) {
+        const p = this.player;
+        if (
+          p.x + p.radius * 0.7 > ob.x &&
+          p.x - p.radius * 0.7 < ob.x + ob.w &&
+          p.y + p.radius * 0.7 > ob.y &&
+          p.y - p.radius * 0.7 < ob.y + ob.h
+        ) {
+          p.vy = -490;
+          p.vx = p.x < ob.x + ob.w * 0.5 ? -210 : 210;
+          p.grounded = false;
+        }
+      }
+    }
   }
 
   _updateMovingCornices() {
@@ -889,7 +934,8 @@ class GlacierScene {
       this.level >= 2
         ? [...this.platforms, ...this.level2ExtraPlatforms]
         : this.platforms;
-    return [...base, ...this.movingCornices];
+    const activeTimed = this.timedPathways.filter((tp) => tp.active);
+    return [...base, ...this.movingCornices, ...activeTimed];
   }
 
   _getSolidSurfaces() {
@@ -909,6 +955,7 @@ class GlacierScene {
     this._renderFloorShelves(ctx, h);
     this._renderPlatforms(ctx);
     this._renderMovingCornices(ctx);
+    this._renderTimedElements(ctx);
     this._renderIceBridges(ctx);
     this._renderPolarityBlocks(ctx);
 
@@ -1212,6 +1259,64 @@ class GlacierScene {
       ctx.roundRect(c.x - 3, c.y - 2, c.w + 6, 9, [7, 7, 3, 3]);
       ctx.fill();
 
+      ctx.restore();
+    }
+  }
+
+  _renderTimedElements(ctx) {
+    // 1. Temporary ice pathways
+    for (const tp of this.timedPathways) {
+      ctx.save();
+      if (!tp.active) {
+        // Faint dashed outline while reforming
+        ctx.strokeStyle = "rgba(130, 224, 255, 0.25)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 6]);
+        ctx.strokeRect(tp.x, tp.y, tp.w, tp.h);
+        ctx.setLineDash([]);
+        ctx.restore();
+        continue;
+      }
+
+      const blink = tp.warning ? (Math.sin(this.time * 26) > 0 ? 0.95 : 0.35) : 0.9;
+      ctx.globalAlpha = blink;
+
+      const grad = ctx.createLinearGradient(tp.x, tp.y, tp.x, tp.y + tp.h);
+      grad.addColorStop(0, tp.warning ? "#ffd49e" : "#8ef0ff");
+      grad.addColorStop(1, tp.warning ? "#c76c3a" : "#2d89b8");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(tp.x, tp.y, tp.w, tp.h, 6);
+      ctx.fill();
+
+      // Remaining lifetime progress bar along top edge
+      ctx.fillStyle = tp.warning ? "#ffe6a6" : "#ecfdff";
+      ctx.fillRect(tp.x + 4, tp.y + 3, (tp.w - 8) * tp.progress, 4);
+      ctx.restore();
+    }
+
+    // 2. Timed frost geysers rising from crevasses
+    for (const ob of this.timedObstacles) {
+      ctx.save();
+      const baseY = ob.y + ob.h;
+      if (ob.telegraph) {
+        const alpha = 0.25 + 0.25 * Math.sin(this.time * 22);
+        ctx.fillStyle = `rgba(120, 232, 255, ${alpha})`;
+        ctx.fillRect(ob.x + 6, baseY - 26, ob.w - 12, 26);
+      } else if (ob.active) {
+        const grad = ctx.createLinearGradient(ob.x, baseY, ob.x, ob.y);
+        grad.addColorStop(0, "rgba(180, 248, 255, 0.9)");
+        grad.addColorStop(0.6, "rgba(92, 215, 255, 0.65)");
+        grad.addColorStop(1, "rgba(220, 252, 255, 0.12)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(ob.x, ob.y, ob.w, ob.h, 8);
+        ctx.fill();
+
+        // Inner bright frost core
+        ctx.fillStyle = "rgba(240, 253, 255, 0.65)";
+        ctx.fillRect(ob.x + ob.w * 0.35, ob.y + 10, ob.w * 0.3, ob.h - 10);
+      }
       ctx.restore();
     }
   }
